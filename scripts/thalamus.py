@@ -13,6 +13,10 @@
   SubagentStart                                       새 에이전트: 작업 폴더의 프로젝트, '[기억] 은 장기 기억', recall.sh 한 줄
   (성격)                                              persona/<슬러그>.json 이 있으면 SessionStart 에 작업 방식 문장, UserPromptSubmit 에
                                                       상기 한 줄, PreToolUse(AskUserQuestion 포함) 관문, Stop 검증 검사를 더한다(persona.py)
+  mcp__editor__*                                      ZEditor(에디터 AI)의 파일 도구: 읽기(codetab_read, code_read, unity_read, file_read), 고치기(codetab_edit,
+                                                      code_write, unity_write), 검사 출력(unity_compile, code_check). ZEditor 는 켠 훅을 --settings 로 claude 에
+                                                      넘기고 탭 폴더(Code 탭 폴더, Unity 연동)에서 띄우므로 경로는 훅 cwd 기준 상대 경로다. 턴마다 --resume 으로 새 프로세스가
+                                                      떠서 SessionStart(resume) 가 턴마다 오므로, 이미 깨운 세션은 다시 지도를 넣지 않는다
   Stop, PreCompact, SessionEnd                        쉬는 순간: 새로 쌓인 대화록 구간이 두드러지면 깨어 있는 중 재생(replay.py awake)을
                                                       백그라운드로 띄운다 - 해마가 몇 분 안에 새기고, 그 뒤 모든 세션에서 떠오른다
 명령행: thalamus.py probe --cwd <경로> --event <read|edit|bash|error|orient> -- <경로 또는 글>
@@ -770,13 +774,64 @@ def sweep_old_states():
 
 
 # ---------------------------------------------------------------- 훅
+ZED_PREFIX = 'mcp__editor__'   # ZEditor 에디터 도구 (MCP 서버 이름 editor)
+ZED_READ = {'codetab_read': 'path', 'code_read': 'file', 'unity_read': 'path', 'file_read': 'path'}   # 도구 -> 경로 입력 이름
+ZED_EDIT = {'codetab_edit', 'code_write', 'unity_write'}
+ZED_CHECK = {'unity_compile', 'code_check'}
+
+
+def mcp_text(r):
+    """[MCP 도구 결과 → 글] 글, 내용 블록 목록, {content: [...]} 모두 받는다"""
+    if isinstance(r, str):
+        return r
+    if isinstance(r, dict):
+        if isinstance(r.get('content'), list):
+            return mcp_text(r['content'])
+        return json.dumps(r, ensure_ascii=False)
+    if isinstance(r, list):
+        return '\n'.join(x.get('text') or '' if isinstance(x, dict) else str(x) for x in r)
+    return ''
+
+
+def classify_zed(d, ev, name, ti):
+    """[ZEditor 에디터 도구 → (사건 종류, 글, 경로, 새 내용, 옛 내용)] 경로는 훅 cwd(탭 폴더) 기준으로 푼다"""
+    cwd = d.get('cwd') or ''
+    absp = lambda p: p if (not p or os.path.isabs(p) or not cwd) else os.path.join(cwd, p)
+    if ev == 'PreToolUse' and name in ZED_EDIT:
+        p = ti.get('path') if isinstance(ti.get('path'), str) else ''
+        if not p:
+            return None, None, None, None, None
+        p = absp(p)
+        new = ti.get('content') if isinstance(ti.get('content'), str) else ''
+        old = ''
+        for x in ti.get('edits') or ti.get('items') or []:
+            if isinstance(x, dict):
+                new += '\n' + (x.get('replace') or x.get('new_string') or '')
+                old += '\n' + (x.get('find') or x.get('old_string') or '')
+        return 'edit', p, p, new[:8000], old[:8000]
+    if ev == 'PostToolUse' and name in ZED_READ:
+        p = ti.get(ZED_READ[name])
+        if not isinstance(p, str) or not p:
+            return None, None, None, None, None
+        p = absp(p)
+        return 'read', p, p, None, None
+    if ev in ('PostToolUse', 'PostToolUseFailure') and name in ZED_CHECK:
+        out = err_window(mcp_text(d.get('tool_response') if ev == 'PostToolUse' else d.get('error')))
+        if is_error_output(out):
+            return 'error', out, None, None, None
+    return None, None, None, None, None
+
+
 def classify(d):
     """[훅 입력 → (사건 종류, 글, 경로, 새 내용, 옛 내용)]
     - 해당 없으면 사건 종류가 None
+    - ZEditor 에디터 도구(mcp__editor__*)는 classify_zed
     """
     ev = d.get('hook_event_name') or ''
     tool = d.get('tool_name') or ''
     ti = d.get('tool_input') or {}
+    if tool.startswith(ZED_PREFIX):
+        return classify_zed(d, ev, tool[len(ZED_PREFIX):], ti if isinstance(ti, dict) else {})
     if ev == 'PreToolUse':
         if tool == 'Bash':
             return 'bash', ti.get('command') or '', None, None, None
@@ -1126,15 +1181,22 @@ def hook():
         return 0   # 위치 찾기,안내 전용 서브에이전트 - 서브 안 도구 훅에도 agent_id, agent_type 이 온다(2026-09-29 실측)
     sp = state_file(sid, agent)
     if ev == 'SessionStart':
-        if (d.get('source') or '') == 'compact':
+        src = d.get('source') or ''
+        if src == 'compact':
             st = load_state(sp)
             st['seen'] = []
             st['chars'] = 0
             st['bash'] = 0
+            st.pop('oriented', None)
             save_state(sp, st)
         sweep_old_states()
         row = scope(d.get('cwd') or '', full=True)
         if row is not None:
+            st = load_state(sp)
+            if src == 'resume' and st.get('oriented') == row[1]:
+                return 0   # 이어 가기: 앞서 넣은 지도가 대화록에 남아 있다 (ZEditor 는 턴마다 --resume 으로 새 프로세스를 띄운다)
+            st['oriented'] = row[1]
+            save_state(sp, st)
             text = orient(row)
             pc = persona_of(row[1])
             if pc and pc['session']:
