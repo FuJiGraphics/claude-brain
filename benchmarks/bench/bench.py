@@ -74,7 +74,11 @@ def tree_hash(root):
 
 
 def hook_events(scripts_dir):
-    """[그 버전의 install.sh 가 등록하는 훅] [(사건, matcher)] - 쉬는 순간 훅은 뺀다"""
+    """[그 버전이 등록하는 훅] [(사건, matcher)] - 쉬는 순간 훅은 뺀다. 지금은 thalamus.HOOKS, 옛 버전은 install.sh 안의 목록이다"""
+    out = subprocess.run([sys.executable, '-c', 'import json, thalamus; print(json.dumps(getattr(thalamus, "HOOKS", None)))'],
+                         cwd=scripts_dir, capture_output=True, text=True).stdout.strip()
+    if out and out != 'null':
+        return [(ev, mt) for ev, mt in json.loads(out) if ev not in REST_EVENTS]
     text = open(os.path.join(os.path.dirname(scripts_dir), 'scripts', 'install.sh'), encoding='utf-8').read()
     m = re.search(r'want = (\[.*?\])\n', text, re.S)
     want = eval(m.group(1), {'__builtins__': {}}, {'None': None})   # 리터럴 목록이다
