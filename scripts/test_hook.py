@@ -52,7 +52,6 @@ def main():
                 T.hook()   # 예외가 그대로 올라온다
             finally:
                 sys.stdout = old
-                T._GATE.clear()
             o = buf.getvalue().strip()
             return json.loads(o.splitlines()[-1])['hookSpecificOutput'].get('additionalContext', '') if o else ''
 

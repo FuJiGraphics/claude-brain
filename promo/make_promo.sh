@@ -17,7 +17,7 @@ trap 'kill ${SRV:-} 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 echo "1/5 데모 뇌 만들기"
 python3 "$BRAIN/promo/make_demo.py" "$WORK/demo" --lang "$LANGX" >/dev/null
-export BRAIN_CORTEX="$WORK/demo/cortex" BRAIN_ACTIVE="$WORK/demo/active" BRAIN_PERSONA_DIR="$WORK/demo/persona"
+export BRAIN_CORTEX="$WORK/demo/cortex" BRAIN_ACTIVE="$WORK/demo/active"
 export BRAIN_EDITOR_DRYRUN=1 BRAIN_EDITOR_FAKEAI=0 BRAIN_EDITOR_PROMO=1   # 동작은 흉내만, AI 는 진짜
 
 echo "2/5 데모 서버 띄우기"

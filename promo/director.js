@@ -24,32 +24,28 @@ const C = {
     ['📖 쉬운 말', 'AI 가 남긴 메모를<br><span class="hl">쉬운 말</span>로', '왜 기억하는지, 언제 떠올리는지\n어려운 낱말까지 풀어 줘요'],
     ['📮 피드백', '맞는지 답만 하면<br><span class="hl">피드백 끝</span>', '우체통에 모았다가\n한 번에 해마에게 보내요'],
     ['🗣️ 물어보기', '궁금하면<br><span class="hl">뇌한테 물어보세요</span>', '자기 기억 안에서만,\n근거를 달아서 대답해요'],
-    ['✨ 최적화', '머리가 꽉 차면<br><span class="hl">해마가 정리</span>해요', '겹친 건 합치고, 긴 건 줄이고\n지우지 않고 보관해요'],
-    ['🎭 성격', '일하는 성격도<br><span class="hl">골라 주세요</span>', '🔒 꼭 지켜야 할 건\n앱이 대신 지켜요']] },
+    ['✨ 최적화', '머리가 꽉 차면<br><span class="hl">해마가 정리</span>해요', '겹친 건 합치고, 긴 건 줄이고\n지우지 않고 보관해요']] },
   en: { tag: 'Give Claude Code a long-term memory', ask: 'Anything to watch out for when changing the save format?', s: [
     ['🧠 brain', 'Every project grows<br><span class="hl">its own brain</span>', 'Claude Code remembers what it learns\nand recalls it when it matters'],
     ['💬 At a glance', 'Bubbles show<br>what it <span class="hl">cares about</span>', 'What this brain values,\nin just a few words'],
     ['📖 Plain words', 'AI notes,<br>in <span class="hl">plain words</span>', 'Why it remembers, when it recalls,\neven the jargon explained'],
     ['📮 Feedback', 'Just answer<br><span class="hl">yes or no</span>', 'Feedback piles up in a mailbox\nand goes out all at once'],
     ['🗣️ Ask', 'Curious?<br><span class="hl">Ask the brain</span>', 'Answers only from its memories,\nwith sources attached'],
-    ['✨ Tidy up', 'Head too full?<br><span class="hl">It tidies up</span>', 'Merges overlaps, trims long ones,\narchives instead of deleting'],
-    ['🎭 Persona', 'Choose how<br><span class="hl">it works</span>', '🔒 Must-keep rules\nare enforced by the app']] },
+    ['✨ Tidy up', 'Head too full?<br><span class="hl">It tidies up</span>', 'Merges overlaps, trims long ones,\narchives instead of deleting']] },
   ja: { tag: 'Claude Code に長期記憶を', ask: 'セーブ形式を変えるとき、気をつけることある?', s: [
     ['🧠 brain', 'プロジェクトごとに<br><span class="hl">脳がひとつ</span>育つ', 'Claude Code が働きながら学んだことを\n自分で覚えて、自分で思い出す'],
     ['💬 ひと目で', '吹き出しは<br>この脳が<span class="hl">大事にするもの</span>', '何を大切に覚えているか\n言葉ですぐわかる'],
     ['📖 わかりやすく', 'AI のメモを<br><span class="hl">やさしい言葉</span>で', 'なぜ覚えるのか、いつ思い出すのか\n難しい言葉まで説明'],
     ['📮 フィードバック', '合っているか<br><span class="hl">答えるだけ</span>', 'ポストに集めて\nまとめて海馬に届ける'],
     ['🗣️ 質問', '気になったら<br><span class="hl">脳に聞いてみて</span>', '自分の記憶の中だけで、\n根拠つきで答える'],
-    ['✨ 整理', '頭がいっぱいなら<br><span class="hl">海馬が整理</span>', '重なりはまとめ、長いものは縮め\n消さずに保管'],
-    ['🎭 性格', '働く性格も<br><span class="hl">選べる</span>', '🔒 必ず守ることは\nアプリが代わりに守らせる']] },
+    ['✨ 整理', '頭がいっぱいなら<br><span class="hl">海馬が整理</span>', '重なりはまとめ、長いものは縮め\n消さずに保管']] },
   zh: { tag: '给 Claude Code 装上长期记忆', ask: '改存档格式时要注意什么?', s: [
     ['🧠 brain', '每个项目都会<br>长出<span class="hl">一个大脑</span>', 'Claude Code 会自己记住工作中学到的,\n需要时自己想起来'],
     ['💬 一目了然', '气泡是<br>这个大脑<span class="hl">珍视的东西</span>', '它重视什么,\n几个词就看得出'],
     ['📖 简单易懂', 'AI 写的笔记<br>换成<span class="hl">简单的话</span>', '为什么记住、什么时候想起,\n连难懂的词都解释'],
     ['📮 反馈', '只要回答<br><span class="hl">对不对</span>', '反馈放进信箱,\n一次性交给海马'],
     ['🗣️ 提问', '好奇的话<br><span class="hl">问问大脑</span>', '只根据自己的记忆,\n附上依据来回答'],
-    ['✨ 整理', '脑袋满了<br><span class="hl">海马来整理</span>', '合并重复、精简冗长,\n不删除而是归档'],
-    ['🎭 性格', '工作性格<br>也能<span class="hl">挑选</span>', '🔒 必须遵守的事\n由应用替它守住']] },
+    ['✨ 整理', '脑袋满了<br><span class="hl">海马来整理</span>', '合并重复、精简冗长,\n不删除而是归档']] },
 }[LANG];
 const S = (i) => cap(C.s[i][0], C.s[i][1], C.s[i][2]);
 try {
@@ -199,20 +195,7 @@ async function run() {
   await sleep(2400);
   key('Escape', 'Escape', 'Esc'); await sleep(700);
 
-  // 7. 성격
-  await S(6);
-  await click(q('#aPersona'), 800);
-  await until(() => q('.breed'), 5000);
-  await sleep(700);
-  const breeds = qa('.breed');
-  await hover(breeds[0], 600); await sleep(400);
-  await click(breeds[1], 500);
-  await until(() => q('#pNow .fc'), 5000);
-  await sleep(1300);
-  await click(breeds[2], 700);
-  await sleep(2300);
-
-  // 8. 아웃트로
+  // 7. 아웃트로
   $('#outro').classList.remove('hide');
   $('#outro').querySelectorAll(':scope > *').forEach((x) => { x.style.animation = 'none'; void x.offsetWidth; x.style.animation = ''; });
   await moveTo(1300, 760, 600);

@@ -11,8 +11,6 @@
   PostToolUse Read|Bash                               연 파일(기억 저장소 파일이면 열람 기록만 - 기억 강도), 종료 코드 0 인 명령 출력 속 에러(형식 표에 맞을 때만)
   PostToolUseFailure Bash                             언어별 에러 형식 표(ERR_PATTERNS)의 파일, 오류 코드, 인용 식별자, 예외, 프로젝트 안 스택 프레임
   SubagentStart                                       새 에이전트: 작업 폴더의 프로젝트, '[기억] 은 장기 기억', recall.sh 한 줄
-  (성격)                                              persona/<슬러그>.json 이 있으면 SessionStart 에 작업 방식 문장, UserPromptSubmit 에
-                                                      상기 한 줄, PreToolUse(AskUserQuestion 포함) 관문, Stop 검증 검사를 더한다(persona.py)
   mcp__*editor*__*, mcp__*nstudio*__*                 ZEditor 의 파일 도구(classify_zed): 읽기, 고치기, 검사 출력. 서버 이름은 editor, tb-editor, nstudio-dev 등이다.
                                                       다른 탭의 도구는 tab_call {tab, tool, input} 으로 감싸 오므로 풀어서 본다. 경로는 작업 폴더나 그 위의 Unity 프로젝트 기준이다.
                                                       턴마다 --resume 으로 새 프로세스가 떠서 SessionStart(resume) 가 턴마다 오므로, 이미 깨운 세션은 다시 지도를 넣지 않는다
@@ -49,7 +47,7 @@ import time
 ED_SERVER = r'^mcp__[A-Za-z0-9_-]*(editor|nstudio)[A-Za-z0-9-]*__'
 HOOKS = [
     ('SessionStart', '*'), ('UserPromptSubmit', None),
-    ('PreToolUse', 'Edit|Write|MultiEdit|NotebookEdit|Bash|AskUserQuestion'),
+    ('PreToolUse', 'Edit|Write|MultiEdit|NotebookEdit|Bash'),
     ('PreToolUse', ED_SERVER + r'(codetab_edit|code_write|code_apply|unity_write|script_write|ui_edit|tab_call)$'),
     ('PostToolUse', 'Read|Bash'),
     ('PostToolUse', ED_SERVER + r'(codetab_read|code_read|unity_read|file_read|unity_compile|code_check|tab_call)$'),
@@ -1269,7 +1267,7 @@ def enabled():
 
 
 def muted():
-    """[쉬는 프로젝트 슬러그] .active/config 의 mute=a,b - /claude-brain-off here 가 남긴다. 그 프로젝트에선 떠올림, 성격, 습관 줄이 모두 쉰다"""
+    """[쉬는 프로젝트 슬러그] .active/config 의 mute=a,b - /claude-brain-off here 가 남긴다. 그 프로젝트에선 떠올림과 습관 줄이 모두 쉰다"""
     try:
         with open(os.path.join(BRAIN, '.active', 'config'), encoding='utf-8', errors='replace') as f:
             for line in f:
@@ -1280,99 +1278,9 @@ def muted():
     return set()
 
 
-_GATE = {}   # PreToolUse 관문 결정(성격) - emit 이 떠올림과 함께 싣고, 떠올림이 없으면 main 이 따로 낸다
-
-
 def emit(ev, text):
     o = {'hookEventName': ev, 'additionalContext': text}
-    if _GATE:
-        o.update(_GATE)
-        _GATE.clear()
     print(json.dumps({'hookSpecificOutput': o}, ensure_ascii=False))
-
-
-# ---------------------------------------------------------------- 성격 (persona.py)
-def persona_of(slug):
-    """[그 프로젝트의 성격 컴파일 결과] 없거나 꺼졌거나 읽기 오류면 None - 성격은 떠올림을 막지 않는다"""
-    try:
-        import persona
-        return persona.compiled(slug)
-    except Exception:
-        return None
-
-
-def gate(d, sid, agent):
-    """[성격 관문 - PreToolUse]
-    - 위험 명령(risky_ask), 요청의 첫 수정(first_edit_ask), 큰 변경(big_change_ask)은 사용자 확인(ask), 자율 3(deny_ask)은 질문 도구를 막는다
-    - 신중 2(plan_first)는 요청의 첫 코드 수정을 한 번 막고(deny) 계획을 먼저 보이게 한다 - 사용자에게는 묻지 않는다
-    - 코드 수정과 검증 명령을 세션 상태(pt)에 적는다 - Stop 검증 검사(verify_block)가 읽는다. 서브에이전트의 수정,검증도 메인 상태에 센다
-    """
-    sc = scope(d.get('cwd') or '')
-    if sc is None:
-        return
-    pc = persona_of(sc[1])
-    if not pc or not pc['gates']:
-        return
-    import persona
-    g = pc['gates']
-    tool = d.get('tool_name') or ''
-    ti = d.get('tool_input') or {}
-    if tool == 'AskUserQuestion':
-        if g.get('deny_ask') and not agent:
-            _GATE.update(permissionDecision='deny', permissionDecisionReason=L.t('gate_ask_deny'))
-        return
-    mp = state_file(sid, '')
-    if tool == 'Bash':
-        cmd = ti.get('command') or ''
-        if g.get('verify_stop') and persona.is_verify(cmd, g.get('verify_re')):
-            st = load_state(mp)
-            st.setdefault('pt', {})['dirty'] = False
-            save_state(mp, st)
-        if g.get('risky_ask') and persona.is_risky(cmd):
-            _GATE.update(permissionDecision='ask', permissionDecisionReason=L.t('gate_risky'))
-        return
-    p = ti.get('file_path') or ti.get('notebook_path') or ''
-    if not persona.is_code(p) or p.startswith(TMP_PREFIX) or under(BRAIN, p):
-        return
-    st = load_state(mp)
-    pt = st.setdefault('pt', {})
-    if g.get('plan_first') and not agent and not pt.get('planned'):
-        # 신중 2: 요청의 첫 코드 수정을 한 번 되돌려 계획을 먼저 보이게 한다. 수정은 일어나지 않았으니 파일, 검증 상태에는 세지 않는다
-        pt['planned'] = True
-        save_state(mp, st)
-        _GATE.update(permissionDecision='deny', permissionDecisionReason=L.t('gate_plan'))
-        return
-    files = pt.setdefault('files', [])
-    if p not in files:
-        files.append(p)
-    pt['dirty'] = True
-    if not agent:
-        if g.get('first_edit_ask') and not pt.get('asked_first'):
-            pt['asked_first'] = True
-            _GATE.update(permissionDecision='ask', permissionDecisionReason=L.t('gate_first'))
-        elif g.get('big_change_ask') and len(files) > g['big_change_ask'] and not pt.get('asked_big'):
-            pt['asked_big'] = True
-            _GATE.update(permissionDecision='ask', permissionDecisionReason=L.t('gate_big') % g['big_change_ask'])
-    save_state(mp, st)
-
-
-def verify_block(d, sid):
-    """[성격 검증 검사 - Stop] 꼼꼼 3: 이번 요청에서 코드를 고친 뒤 검증 명령이 없으면 한 번 되돌려 보낸다. 되돌릴 이유 글 또는 None"""
-    sc = scope(d.get('cwd') or '')
-    if sc is None:
-        return None
-    pc = persona_of(sc[1])
-    if not pc or not pc['gates'].get('verify_stop'):
-        return None
-    mp = state_file(sid, '')
-    st = load_state(mp)
-    pt = st.get('pt') or {}
-    if not pt.get('dirty') or pt.get('stop_blocked'):
-        return None
-    pt['stop_blocked'] = True
-    st['pt'] = pt
-    save_state(mp, st)
-    return L.t('gate_verify') % len(pt.get('files') or [])
 
 
 def hook():
@@ -1424,9 +1332,6 @@ def hook():
             st['oriented'] = row[1]
             save_state(sp, st)
             text = orient(row)
-            pc = persona_of(row[1])
-            if pc and pc['session']:
-                text += '\n' + pc['session']
             log({'t': int(t0), 'sid': sid, 'ev': 'orient', 'slug': row[1], 'chars': len(text), 'ms': int((time.time() - t0) * 1000)})
             emit(ev, text)
         elif cwd0 and not plat.is_tmp(cwd0):
@@ -1445,12 +1350,9 @@ def hook():
         sc = scope(d.get('cwd') or '')
         if sc is None:
             return 0
-        pc = persona_of(sc[1])
         st = load_state(sp)
-        if pc:
-            st['pt'] = {}   # 요청마다 관문 상태(수정한 파일, 검증 여부, 이미 물었는지)를 새로 센다
         said = clean_prompt(d.get('prompt'))
-        out = [pc['turn']] if pc and pc['turn'] else []
+        text = ''
         if said:
             st['prompt'] = said[:800]
             if prompt_recall() and len(said) >= 8 and room(st, ''):
@@ -1458,10 +1360,9 @@ def hook():
                 if got:
                     text = render([x[:3] for x in got], None, 'near')
                     note(st, 'prompt', got, text, sid, t0)
-                    out.append(text)
         save_state(sp, st)
-        if out:
-            emit(ev, '\n'.join(out))
+        if text:
+            emit(ev, text)
         return 0
     if ev == 'SubagentStart':
         row = scope(d.get('cwd') or '', full=True)
@@ -1470,16 +1371,8 @@ def hook():
         return 0
     if ev in ('Stop', 'PreCompact', 'SessionEnd'):
         if not d.get('stop_hook_active'):
-            blk = verify_block(d, sid) if ev == 'Stop' else None
             rest(d, ev != 'Stop')
-            if blk:
-                print(json.dumps({'decision': 'block', 'reason': blk}, ensure_ascii=False))
         return 0
-    if ev == 'PreToolUse':
-        if not rest_here:
-            gate(d, sid, agent)
-        if (d.get('tool_name') or '') == 'AskUserQuestion':
-            return 0
     kind, text, path, new, old = classify(d)
     if kind is None:
         return 0
@@ -1657,12 +1550,9 @@ def main():
             print('\t'.join(sc))
         return 0
     try:
-        r = hook()
+        return hook()
     except Exception:
-        r = 0
-    if _GATE:
-        print(json.dumps({'hookSpecificOutput': dict(_GATE, hookEventName='PreToolUse')}, ensure_ascii=False))
-    return r
+        return 0
 
 
 if __name__ == '__main__':

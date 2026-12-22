@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """README 스크린샷 - 데모 서버에 뜬 앱을 헤드리스 Chrome 으로 장면마다 찍고, 네 장을 한 장으로 묶는다.
 사용: shoot.py <앱 주소(?t=토큰)> <출력 폴더> <언어>
-  → <출력>/<언어>-home.png, -brain.png, -explain.png, -ask.png, -persona.png (폰 화면 450x900, 2배 해상도)
-  → <출력>/brain-shots-<언어>.png (뇌, 쉬운 말, 물어보기, 성격 네 장과 설명 글을 가로로 묶은 것 - README 맨 위에 쓴다)
+  → <출력>/<언어>-home.png, -brain.png, -explain.png, -ask.png (폰 화면 450x900, 2배 해상도)
+  → <출력>/brain-shots-<언어>.png (뇌, 쉬운 말, 물어보기 세 장과 설명 글을 가로로 묶은 것 - README 맨 위에 쓴다)
 make_shots.sh 가 데모 뇌, 서버, Haiku 미리 만들기를 마친 뒤 부른다. 표준 라이브러리만 쓴다(record.py 의 웹소켓을 쓴다)."""
 import base64
 import html
@@ -21,13 +21,13 @@ from record import CHROME, WS, evaluate  # noqa: E402
 PORT = 9335
 CAPTIONS = {
     'ko': [('프로젝트마다 자라는 뇌', '말풍선은 이 뇌가 아끼는 것이에요'), ('AI 메모를 쉬운 말로', '왜 기억하는지, 언제 떠올리는지'),
-           ('뇌에게 바로 물어보기', '기억 안에서만, 근거와 함께 답해요'), ('일하는 성격 정하기', '꼭! 규칙은 훅이 지켜요')],
+           ('뇌에게 바로 물어보기', '기억 안에서만, 근거와 함께 답해요')],
     'en': [('A brain for every project', 'Bubbles show what it cares about'), ('AI notes in plain words', 'Why it remembers, when it recalls'),
-           ('Ask your project\'s brain', 'Answers only from its memories, with sources'), ('Choose how Claude works', '"must!" rules are enforced by hooks')],
+           ('Ask your project\'s brain', 'Answers only from its memories, with sources')],
     'ja': [('プロジェクトごとに育つ脳', '吹き出しはこの脳が大事にしていること'), ('AI のメモをやさしい言葉で', 'なぜ覚えているか、いつ思い出すか'),
-           ('脳にそのまま聞ける', '記憶の中だけで、根拠つきで答えます'), ('働き方の性格を決める', '「必ず!」のルールはフックが守ります')],
+           ('脳にそのまま聞ける', '記憶の中だけで、根拠つきで答えます')],
     'zh': [('每个项目都长出一个大脑', '气泡是这个大脑珍视的东西'), ('把 AI 笔记讲成大白话', '为什么记住、什么时候想起'),
-           ('直接问问大脑', '只根据记忆回答,并附上依据'), ('决定 Claude 的工作方式', '“一定!”规则由钩子强制执行')],
+           ('直接问问大脑', '只根据记忆回答,并附上依据')],
 }
 ASK = {'ko': '세이브 구조 바꿀 때 조심할 거 있어?', 'en': 'Anything to watch out for when changing the save format?',
        'ja': 'セーブ形式を変えるとき、気をつけることある?', 'zh': '改存档格式时要注意什么?'}
@@ -107,20 +107,11 @@ def main():
         shot(ws, os.path.join(out, '%s-ask.png' % lang)); names.append('ask')
         run(ws, "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));" + WAIT % 500)
 
-        # 5. 성격 (부엉이)
-        run(ws, "document.querySelector('#aPersona').click();" + WAIT % 900)
-        until(ws, "!!document.querySelector('.breed')", 15)
-        run(ws, "const b = [...document.querySelectorAll('.breed')].find(x => x.dataset.b === 'owl'); if (b) b.click();" + WAIT % 1200)
-        until(ws, "!!document.querySelector('#canvas .node')", 15)
-        time.sleep(1.2)
-        run(ws, "document.querySelector('#toast').classList.remove('on');" + WAIT % 900)   # 품종 안내 토스트가 제목을 가리지 않게
-        shot(ws, os.path.join(out, '%s-persona.png' % lang)); names.append('persona')
-
-        # 묶음: 뇌, 쉬운 말, 물어보기, 성격
+        # 묶음: 뇌, 쉬운 말, 물어보기
         cap = CAPTIONS[lang]
         cells = ''.join('<figure><img src="file://%s"><figcaption><b>%s</b><span>%s</span></figcaption></figure>' % (
             os.path.join(out, '%s-%s.png' % (lang, n)), html.escape(c[0]), html.escape(c[1]))
-            for n, c in zip(['brain', 'explain', 'ask', 'persona'], cap))
+            for n, c in zip(['brain', 'explain', 'ask'], cap))
         font = {'ko': "'Pretendard Variable', 'Apple SD Gothic Neo'", 'ja': "'Hiragino Sans'", 'zh': "'PingFang SC'", 'en': "'Helvetica Neue'"}[lang]
         page_html = ('<!doctype html><meta charset="utf-8"><style>'
                      'html,body{margin:0;background:#fff4ef}'

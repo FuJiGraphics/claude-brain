@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """brain 명령행 문구 - 사용자가 터미널과 슬래시 명령 결과로 직접 보는 글을 언어별로 둔다.
 
-lang.py 는 세션(모델)에 들어가는 문구, persona_i18n.py 는 성격 문장, 이 파일은 사람이 읽는 출력이다:
+lang.py 는 세션(모델)에 들어가는 문구, 이 파일은 사람이 읽는 출력이다:
 슬래시 명령 결과(thalamus control), 설치기, status, config, hippocampus-ctl, editor.sh, 잠 요약, 해마 실패 요약,
 명령어 파일의 설명(description, argument-hint), 앱 서버의 오류 글.
 모델만 읽는 출력(recall.sh, remember.sh 의 큐 투입 줄, check.py, 데몬 로그)은 한국어 하나로 둔다 - 모델이 사용자 언어로 옮겨 전한다.
@@ -450,7 +450,7 @@ TEXT = {
 # 명령어 파일의 설명(description)과 인자 안내(argument-hint) - 슬래시 명령 목록에 그대로 보인다
 CMD = {
     'ko': {
-        'app': ('brain 앱 열기 - 프로젝트별 뇌 구경, 물어보기, 먹이, 정리, 성격', ''),
+        'app': ('brain 앱 열기 - 프로젝트별 뇌 구경, 물어보기, 먹이, 정리', ''),
         'config': ('해마 설정 - default(Sonnet medium), eco(Sonnet low), quality(Opus high). 값이 없으면 지금 설정', '[default|eco|quality|lang <ko|en|ja|zh>]'),
         'effort': ('해마 effort 바꾸기', '<low|medium|high|xhigh|max|auto>'),
         'model': ('해마 모델 바꾸기', '<sonnet|opus|haiku>'),
@@ -465,7 +465,7 @@ CMD = {
         'stop': ('해마 멈추기 - 지금 하던 일이 끝나면 멈춰요', ''),
     },
     'en': {
-        'app': ('Open the brain app - per-project brains, ask, feed, tidy up, persona', ''),
+        'app': ('Open the brain app - per-project brains, ask, feed, tidy up', ''),
         'config': ('Hippocampus settings - default (Sonnet medium), eco (Sonnet low), quality (Opus high). No value shows the current settings', '[default|eco|quality|lang <ko|en|ja|zh>]'),
         'effort': ('Change the hippocampus effort', '<low|medium|high|xhigh|max|auto>'),
         'model': ('Change the hippocampus model', '<sonnet|opus|haiku>'),
@@ -480,7 +480,7 @@ CMD = {
         'stop': ('Stop the hippocampus - after the current job', ''),
     },
     'ja': {
-        'app': ('brain アプリを開く - プロジェクトごとの脳、質問、エサ、整理、性格', ''),
+        'app': ('brain アプリを開く - プロジェクトごとの脳、質問、エサ、整理', ''),
         'config': ('海馬の設定 - default(Sonnet medium)、eco(Sonnet low)、quality(Opus high)。値がなければ今の設定', '[default|eco|quality|lang <ko|en|ja|zh>]'),
         'effort': ('海馬の effort を変える', '<low|medium|high|xhigh|max|auto>'),
         'model': ('海馬のモデルを変える', '<sonnet|opus|haiku>'),
@@ -495,7 +495,7 @@ CMD = {
         'stop': ('海馬を止める - 今の作業が終わったら止まります', ''),
     },
     'zh': {
-        'app': ('打开 brain 应用 - 各项目的大脑、提问、喂食、整理、性格', ''),
+        'app': ('打开 brain 应用 - 各项目的大脑、提问、喂食、整理', ''),
         'config': ('海马设置 - default(Sonnet medium)、eco(Sonnet low)、quality(Opus high)。不带参数时显示当前设置', '[default|eco|quality|lang <ko|en|ja|zh>]'),
         'effort': ('更改海马的 effort', '<low|medium|high|xhigh|max|auto>'),
         'model': ('更改海马的模型', '<sonnet|opus|haiku>'),
@@ -658,16 +658,16 @@ TEXT['zh'].update({
 })
 CMD['ko'].update({'register': ('지금 이 프로젝트 등록하기 - 밤의 자동 등록을 기다리지 않아요', ''),
                   'update': ('brain 업데이트 - 새 버전을 받고 다시 설치해요 (기억은 그대로)', ''),
-                  'backup': ('기억 백업 - 기억과 성격을 zip 하나로 (다른 컴퓨터로 옮길 때도)', '')})
+                  'backup': ('기억 백업 - 기억을 zip 하나로 (다른 컴퓨터로 옮길 때도)', '')})
 CMD['en'].update({'register': ('Register this project now - no need to wait for the nightly auto-registration', ''),
                   'update': ('Update brain - get the new version and reinstall (memories stay)', ''),
-                  'backup': ('Back up memories - memories and personas in one zip (also for moving computers)', '')})
+                  'backup': ('Back up memories - all memories in one zip (also for moving computers)', '')})
 CMD['ja'].update({'register': ('このプロジェクトを今すぐ登録 - 夜の自動登録を待ちません', ''),
                   'update': ('brain を更新 - 新しいバージョンを取得して入れ直します(記憶はそのまま)', ''),
-                  'backup': ('記憶のバックアップ - 記憶と性格を1つの zip に(別のコンピューターへの引っ越しにも)', '')})
+                  'backup': ('記憶のバックアップ - 記憶を1つの zip に(別のコンピューターへの引っ越しにも)', '')})
 CMD['zh'].update({'register': ('立即登记这个项目 - 不用等夜间自动登记', ''),
                   'update': ('更新 brain - 获取新版本并重新安装(记忆保留)', ''),
-                  'backup': ('备份记忆 - 把记忆和性格打包成一个 zip(换电脑时也用)', '')})
+                  'backup': ('备份记忆 - 把记忆打包成一个 zip(换电脑时也用)', '')})
 
 # ---------------------------------------------------------------- 큐 투입, 기억시키기, 기억 찾기 (도구 출력 - 사용자도 본다)
 TEXT['ko'].update({

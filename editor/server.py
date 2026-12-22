@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""brain 에디터 서버 - 기억 저장소(cortex)를 보여 주고, 돌보기(먹이, 정정, 정리, 재우기)와 성격 설정을 받는 로컬 웹 서버.
+"""brain 에디터 서버 - 기억 저장소(cortex)를 보여 주고, 돌보기(먹이, 정정, 정리, 재우기)를 받는 로컬 웹 서버.
 
 실행: scripts/editor.sh 가 세션과 무관한 프로세스로 띄운다(직접: python3 editor/server.py [--port N]).
 지키는 것:
   - cortex 는 읽기만 한다. 기억을 바꾸는 일은 전부 기존 통로로 넘긴다 - 먹이,정정은 remember.sh(해마 record),
     정리는 slices.py 조각을 해마 sweep 큐로, 잠은 sleep.sh. cortex 쓰기 주체는 hippocampus 하나다.
-  - 성격(persona/<슬러그>.json)은 기억이 아니라 사용자 설정이라 여기서 직접 쓴다(persona.py).
   - 127.0.0.1 에만 열고, 실행 때 만든 토큰이 있어야 API 가 답한다. Host 머리도 확인한다(DNS 재바인딩 방지).
   - 2시간 동안 요청이 없으면 스스로 끝난다.
 상태 파일: <brain>/.active/editor.json {pid, port, token, started}
@@ -37,7 +36,6 @@ STATE = os.path.join(ACTIVE, 'editor.json')
 sys.path.insert(0, SCRIPTS)
 import lang as LANG  # noqa: E402
 import plat  # noqa: E402  OS 차이(경로, bash, 프로세스) - macOS, Linux, Windows
-import persona  # noqa: E402
 import cli_i18n  # noqa: E402  사람이 읽는 오류 글
 import usage  # noqa: E402  claude -p 사용량 기록
 
@@ -309,9 +307,7 @@ def overview():
     projects = []
     for r in registry():
         s = summarize('projects/' + r['slug'], r['slug'], hp, cfg)
-        pg = persona.load(r['slug'])
         s.update(r)
-        s['persona'] = {'name': pg.get('name') or '', 'breed': pg.get('breed') or '', 'enabled': pg.get('enabled') is not False} if pg else None
         s['muted'] = r['slug'] in cfg['mute']
         projects.append(s)
     shared = [summarize('common', None, hp, cfg)]
@@ -350,7 +346,6 @@ def layer_detail(layer):
         row = next((r for r in registry() if r['slug'] == slug), None)
         if row:
             s.update(row)
-        s['persona'] = persona.load(slug)
     return s
 
 
@@ -1161,15 +1156,6 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {'items': candidates(q('force') == '1')})
             if u.path == '/api/archive':
                 return self._send(200, {'items': archive_list(q('l'))})
-            if u.path == '/api/persona':
-                slug, L = q('slug'), lang_of(q('lang'))
-                g = persona.load(slug)
-                cat = persona.catalog(L)
-                return self._send(200, {'graph': g, 'compiled': persona.compile_graph(g, L) if g else None, 'catalog': cat})
-            if u.path == '/api/breed':
-                L = lang_of(q('lang'))
-                g = persona.from_breed(q('b'), L)
-                return self._send(200, {'graph': g, 'compiled': persona.compile_graph(g, L)})
             return self._send(404, {'error': 'no api'})
         except Exception as e:
             return self._send(400, {'error': err_text(e)})
@@ -1184,20 +1170,6 @@ class H(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get('Content-Length') or 0)
             body = json.loads(self.rfile.read(min(n, 2 * 1024 * 1024)).decode('utf-8') or '{}')
-            if u.path == '/api/persona/preview':
-                return self._send(200, {'compiled': persona.compile_graph(body.get('graph'), lang_of(body.get('lang')))})
-            if u.path == '/api/persona/save':
-                slug = body.get('slug') or ''
-                root_of(slug)
-                g = persona.save(slug, body.get('graph'))
-                return self._send(200, {'graph': g, 'compiled': persona.compile_graph(g, lang_of(body.get('lang')))})
-            if u.path == '/api/persona/delete':
-                slug = body.get('slug') or ''
-                root_of(slug)
-                p = persona.path_of(slug)
-                if os.path.exists(p):
-                    os.remove(p)
-                return self._send(200, {'ok': True})
             if u.path == '/api/feed':
                 return self._send(200, feed(body.get('slug'), body.get('text')))
             if u.path == '/api/correct':

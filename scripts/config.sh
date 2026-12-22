@@ -70,13 +70,13 @@ case "${1:-show}" in
     esac
     show ;;
   mute|unmute)
-    # 프로젝트 하나만 쉬기/깨우기 - mute= 에 슬러그를 쉼표로 둔다. 떠올림, 성격, 그 프로젝트 대화의 되짚기가 쉰다(기억은 그대로)
+    # 프로젝트 하나만 쉬기/깨우기 - mute= 에 슬러그를 쉼표로 둔다. 떠올림, 그 프로젝트 대화의 되짚기가 쉰다(기억은 그대로)
     case "${2:-}" in ''|*[!a-z0-9-]*) nw_say cfg_usage "$1 <slug>"; exit 2 ;; esac
     cur="$(get mute | tr ',' '\n' | grep -v "^$2\$" | grep -v '^$' | tr '\n' ',' | sed 's/,$//')"
     if [ "$1" = mute ]; then cur="${cur:+$cur,}$2"; fi
     put mute "$cur" ;;
   lang)
-    # 언어 - 앱 화면, 세션 문구, 성격 문장, 앱의 Haiku 답. 해마는 대화 언어로 기억을 쓰고 모를 때만 이 값을 쓴다
+    # 언어 - 앱 화면, 세션 문구, 앱의 Haiku 답. 해마는 대화 언어로 기억을 쓰고 모를 때만 이 값을 쓴다
     case "${2:-}" in
       ko|en|ja|zh) put lang "$2" ;;
       *) nw_say cfg_usage "lang <ko|en|ja|zh>"; exit 2 ;;

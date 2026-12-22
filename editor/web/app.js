@@ -1,6 +1,6 @@
 'use strict';
 // brain - 폰 앱처럼 생긴 데스크톱용 기억 돌보기 화면. 서버(editor/server.py)의 API 만 쓴다.
-// 기억(cortex)을 바꾸는 동작(먹이, 정정, 최적화, 잠)은 서버가 해마 큐와 기존 스크립트로 넘긴다. 성격만 여기서 직접 저장한다.
+// 기억(cortex)을 바꾸는 동작(먹이, 정정, 최적화, 잠)은 서버가 해마 큐와 기존 스크립트로 넘긴다.
 // 문자열은 i18n.js 의 사전에서 t(키, 값) 으로 꺼낸다(ko, en, ja, zh). 언어는 brain 설정(.active/config 의 lang)을 따른다.
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -385,10 +385,6 @@ function careItems(ov) {
     out.push({ e: '🌙', bg: 'var(--lav-l)', t: tp(ls ? 'care.sleepy' : 'care.nosleep'), d: tp('care.sleep.d'), go: tp('care.sleep'), act: 'sleep' });
   }
   if (ov.config.update) out.unshift({ e: '🎁', bg: 'var(--mint-l)', t: tp('care.update'), d: tp('care.update.d', { n: ov.config.update.n, s: ov.config.update.subject }), go: tp('care.update.go'), act: 'update' });
-  if (ov.projects.length && !ov.projects.some((p) => p.persona)) {
-    const big = ov.projects.slice().sort((a, b) => b.count - a.count)[0];
-    out.push({ e: '🎭', bg: 'var(--lav-l)', t: tp('care.persona'), d: tp('care.persona.d', { name: big.slug }), go: tp('care.persona.go'), href: `#/p/projects/${encodeURIComponent(big.slug)}?open=persona` });
-  }
   return out.slice(0, 4);
 }
 async function doCare(act, btn) {
@@ -410,10 +406,9 @@ async function pageHome(alive) {
   const h = ov.hippo;
   const tiles = ov.projects.map((p, i) => {
     const alert = p.muted ? `<span class="alert" data-tip="${esc(t('tile.muted'))}">😴</span>` : p.capacity > 1 ? '<span class="alert">💦</span>' : '';
-    const ps = p.persona ? `<span class="ps">${breedIcon(p.persona.breed)}</span>` : '';
-    const tip = t('home.tile.tip', { mood: moodName(p.mood), n: num(p.count), w: pct(p.capacity) }) + (p.persona ? '<br>' + t('home.tile.persona', { name: p.persona.name || tp('act.persona.has') }) : '');
+    const tip = t('home.tile.tip', { mood: moodName(p.mood), n: num(p.count), w: pct(p.capacity) });
     return `<a class="pet-tile${p.muted ? ' muted' : ''}" href="#/p/projects/${encodeURIComponent(p.slug)}" style="--t:${tintOf(p.slug)};animation-delay:${i * 60}ms" data-tip="${esc(tip)}">
-      <span class="lv">Lv.${LV[p.stage.key]} ${esc(stageName(p.stage.key))}</span>${alert || ps}
+      <span class="lv">Lv.${LV[p.stage.key]} ${esc(stageName(p.stage.key))}</span>${alert}
       ${pet(p.mood.key, p.stage.key)}
       <span class="nm">${esc(p.slug)}</span>
       <span class="md">${p.muted ? esc(tp('tile.muted')) : `${MOOD_EMOJI[p.mood.key] || ''} ${esc(moodName(p.mood))}`}</span>
@@ -515,7 +510,6 @@ async function pageProject(layer, alive, openWhat) {
   const slug = isProj ? layer.slice(9) : '';
   const st = d.stage;
   const kinds = REGION_ORDER.filter((k) => d.regions[k]);
-  const ps = d.persona;
   SAY_DEFAULT = moodWhy(d.mood);
   const wkey = d.capacity > 1 ? 'weight.hi' : d.capacity > 0.85 ? 'weight.mid' : 'weight.lo';
   const name = layerName(layer);
@@ -547,7 +541,6 @@ async function pageProject(layer, alive, openWhat) {
     <div class="actions">
       ${isProj ? `<button class="act" id="aFeed" data-say="${esc(t('act.feed.say'))}" data-tip="${esc(kbdTip(tp('act.feed.s'), 'F'))}"><span class="ai">🍙</span><span class="al">${t('act.feed')}</span><span class="as">${t('act.feed.s')}</span><span class="kbd">F</span></button>` : ''}
       <button class="act lemon" id="aOpt" data-say="${esc(t(d.capacity > 1 ? 'act.opt.say.hi' : 'act.opt.say'))}" data-tip="${esc(kbdTip(tp('act.opt.s'), 'O'))}"><span class="ai">✨</span><span class="al">${t('act.opt')}</span><span class="as">${t('act.opt.s')}</span>${d.capacity > 1 ? '<span class="badge-n">!</span>' : ''}<span class="kbd">O</span></button>
-      ${isProj ? `<button class="act lav" id="aPersona" data-say="${esc(t('act.persona.say'))}" data-tip="${esc(kbdTip(tp('act.persona.tip'), 'P'))}"><span class="ai">${ps ? breedIcon(ps.breed) : '🎭'}</span><span class="al">${t('act.persona')}</span><span class="as">${ps ? esc((ps.name || tp('act.persona.has')) + (ps.enabled === false ? tp('act.persona.off') : '')) : t('act.persona.s')}</span><span class="kbd">P</span></button>` : ''}
       <button class="act mint" id="aMem" data-say="${esc(t('act.mem.say'))}" data-tip="${esc(kbdTip(tp('act.mem.tip'), 'M'))}"><span class="ai">📚</span><span class="al">${t('act.mem')}</span><span class="as">${t('act.mem.s', { n: num(d.count) })}</span><span class="kbd">M</span></button>
     </div>
     <button class="ask-btn" id="aAsk" data-say="${esc(t('act.ask.say'))}" data-tip="${esc(kbdTip(tp('act.ask.tip'), 'C'))}">${pet('happy', st.key === 'egg' ? 'baby' : st.key)}
@@ -568,7 +561,6 @@ async function pageProject(layer, alive, openWhat) {
   loadTray(layer);
   if (isProj) {
     $('#aFeed').addEventListener('click', () => feedSheet(slug));
-    $('#aPersona').addEventListener('click', () => personaSheet(slug));
     $('#pMute').addEventListener('change', async (e) => {
       const on = e.target.checked;
       try { await api('/api/config', { action: on ? 'mute' : 'unmute', value: slug }); toast(tp(on ? 'mute.on' : 'mute.off')); if (alive()) route(); }
@@ -590,7 +582,6 @@ async function pageProject(layer, alive, openWhat) {
     if (!alive()) return;
     if (openWhat === 'opt') optimizeSheet();
     else if (openWhat === 'feed' && isProj) feedSheet(slug);
-    else if (openWhat === 'persona' && isProj) personaSheet(slug);
     else if (openWhat === 'mem') memorySheet();
   }
 }
@@ -1199,346 +1190,6 @@ function chatSheet() {
   draw();
 }
 
-// ---------------------------------------------------------------- 시트: 성격 (노드 에디터)
-const BREED_ICON = { squirrel: '🐿️', owl: '🦉', cat: '🐱', turtle: '🐢' };
-const breedIcon = (b) => BREED_ICON[b] || '🎭';
-const LVW = () => [tp('p.lv1'), tp('p.lv2'), tp('p.lv3')];
-function friendlyHtml(eff, cat) {
-  const order = Object.keys(cat.situations);
-  const gates = new Set(cat.gates);
-  const rows = order.filter((s) => eff && eff[s] && Object.keys(eff[s]).length).map((s) => {
-    const sit = cat.situations[s];
-    const items = Object.entries(eff[s]).sort((a, b) => b[1] - a[1]).map(([k, lv]) => {
-      const tr = cat.traits[k];
-      const lock = lv >= 3 && gates.has(k + '+' + s);
-      return `<span class="fc${lock ? ' lock' : ''}">${tr.icon} ${esc((cat.special_short && cat.special_short[k + '+' + s]) || tr.short)}${lock ? ' 🔒' : ''}</span>`;
-    }).join(' ');
-    return `<div class="fl"><span class="fh">${sit.icon} ${s === 'normal' ? t('p.normal') : t('p.sitpre', { name: sit.short })}</span>${items}</div>`;
-  });
-  return rows.join('');
-}
-let P = null;
-let previewTimer = 0;
-let nid = 0;
-const newId = (p) => p + Date.now().toString(36) + (nid++);
-
-async function personaSheet(slug) {
-  if (P) return;   // 이미 열려 있다
-  let r;
-  try { r = await api('/api/persona?slug=' + encodeURIComponent(slug) + '&' + L()); } catch (e) { toast(e.message); return; }
-  const g = r.graph || { version: 1, breed: '', name: '', enabled: true, nodes: [], edges: [], verify_re: '', big_files: 5 };
-  P = { slug, graph: g, cat: r.catalog, compiled: r.compiled, dirty: false, saved: !!r.graph, picked: null, armed: false, focusId: null };
-  ensureHub();
-  const cat = P.cat;
-  const sh = openSheet({
-    title: `<span>🎭</span><span>${t('p.title')}</span>`,
-    full: true,
-    kind: 'persona',
-    beforeClose: () => {
-      if (!P || !P.dirty || P.armed) return true;
-      P.armed = true;
-      toast(tp('p.dirty'), 3000);
-      setTimeout(() => { if (P) P.armed = false; }, 3000);
-      return false;
-    },
-    onClose: () => { if (P && P.dirty) toast(tp('p.dropped')); P = null; },
-    body: (el) => {
-      el.innerHTML = `
-        <p class="sub" style="margin-bottom:10px">${t('p.sub')}</p>
-        <div class="now" id="pNow"></div>
-        <div class="breeds">${Object.entries(cat.breeds).map(([k, b]) => `<button class="breed${g.breed === k ? ' on' : ''}" data-b="${k}" data-tip="${esc(t('p.breed.tip', { fit: b.fit }))}">
-          <span class="bi">${b.icon}</span><div class="bn">${esc(b.name)}</div><div class="bd">${esc(b.desc)}</div></button>`).join('')}</div>
-        <details class="more custom" id="pCustom" ${!g.breed && g.nodes.some((n) => n.kind === 'trait') ? 'open' : ''}><summary>${t('p.custom')}</summary>
-        <div class="hint" style="margin:2px 2px 6px">${t('p.custom.hint')}</div>
-        <div class="canvas" id="canvas" aria-label="${esc(t('p.canvas'))}"><svg class="wires" id="wires"></svg></div>
-        <div class="h2" style="margin-top:18px">${t('p.addtrait')} <small>${t('p.addtrait.hint')}</small></div>
-        <div class="axes">${cat.axes.map((a) => `<div class="axis">
-          ${[a.left, a.right].map((k, i) => `${i ? '<span class="vs">↔</span>' : ''}<button data-add="trait" data-k="${k}" data-tip="${esc(cat.traits[k].firm)}">${cat.traits[k].icon} ${esc(cat.traits[k].name)}</button>`).join('')}</div>`).join('')}</div>
-        <div class="h2">${t('p.addsit')} <small>${t('p.addsit.hint')}</small></div>
-        <div class="sits">${Object.entries(cat.situations).filter(([k]) => k !== 'normal').map(([k, s]) =>
-          `<button data-add="situation" data-k="${k}" data-tip="${esc(t('p.sittip.' + k))}">${s.icon} ${esc(s.name)}${s.forceable ? ' 🔒' : ''}</button>`).join('')}</div>
-        <div class="h2">${t('p.raw')}</div>
-        <div id="pPreview"></div>
-        <details class="more" style="margin-top:14px"><summary>${t('p.more')}</summary>
-          <div class="box" style="margin-top:6px">
-            <div class="set"><div><div class="st">${t('p.on')}</div><div class="sd">${t('p.on.d')}</div></div>
-              <label class="switch"><input type="checkbox" id="pEnabled" ${g.enabled !== false ? 'checked' : ''}><span></span></label></div>
-            <label class="field">${t('p.name')}<input class="input" id="pName" value="${esc(g.name || '')}" placeholder="${esc(t('p.name.ph'))}" maxlength="40"></label>
-            <label class="field">${t('p.big')}<input class="input" id="pBig" type="number" min="2" max="50" value="${g.big_files || 5}"></label>
-            <label class="field">${t('p.verify')}<input class="input" id="pVerify" value="${esc(g.verify_re || '')}" placeholder="${esc(t('p.verify.ph'))}"></label>
-            ${P.saved ? `<button class="btn soft small" id="pDel" style="margin-top:12px;color:var(--bad)">${t('p.del')}</button>` : ''}
-          </div></details>
-        </details>`;
-      $('#pCustom', el).addEventListener('toggle', () => { if ($('#pCustom', el).open) requestAnimationFrame(drawGraph); });
-      $$('.breed', el).forEach((b) => b.addEventListener('click', () => loadBreed(b.dataset.b)));
-      $$('[data-add]', el).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); addNode(b.dataset.add, b.dataset.k); }));
-      $('#pEnabled', el).addEventListener('change', (e) => { P.graph.enabled = e.target.checked; changed(); });
-      $('#pName', el).addEventListener('input', (e) => { P.graph.name = e.target.value; changed(); });
-      $('#pBig', el).addEventListener('input', (e) => {
-        const v = parseInt(e.target.value, 10);
-        P.graph.big_files = v >= 2 && v <= 50 ? v : 5;
-        e.target.style.borderColor = v >= 2 && v <= 50 ? '' : 'var(--bad)';
-        changed();
-      });
-      $('#pVerify', el).addEventListener('input', (e) => {
-        let ok = true;
-        try { new RegExp(e.target.value); } catch (err) { ok = false; }
-        e.target.style.borderColor = ok ? '' : 'var(--bad)';
-        if (ok) { P.graph.verify_re = e.target.value; changed(); }
-      });
-      const del = $('#pDel', el);
-      if (del) del.addEventListener('click', async () => {
-        if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = tp('p.del.sure'); setTimeout(() => { del.dataset.sure = ''; del.textContent = tp('p.del'); }, 3000); return; }
-        try { await api('/api/persona/delete', { slug }); P.dirty = false; closeSheet(sh, true); toast(tp('p.deleted')); route(); } catch (e) { toast(e.message); }
-      });
-      // 빈 곳을 누르면 고른 성향이 풀린다
-      el.addEventListener('click', (e) => { if (P && P.picked && !e.target.closest('.node, [data-add], .port')) { P.picked = null; drawGraph(); } });
-    },
-    foot: (el) => {
-      el.innerHTML = `<button class="btn lav block" id="pSave" data-tip="${esc(kbdTip(tp('p.save.tip'), '⌘ S'))}">${t('p.save')}</button>`;
-      $('#pSave', el).addEventListener('click', save);
-    },
-  });
-  async function save() {
-    if (!P) return;
-    const btn = $('#pSave', sh.el);
-    if (btn.disabled) return;
-    btn.disabled = true;
-    try {
-      const r2 = await api('/api/persona/save', { slug, graph: P.graph, lang: LANG });
-      P.dirty = false;
-      closeSheet(sh, true);
-      toast(tp('p.saved', { icon: breedIcon(r2.graph.breed) }), 3200);
-      await route();
-      jump(); burst(['🎭', '✨', '💜']);
-    } catch (e) { toast(e.message); btn.disabled = false; }
-  }
-  sh.submit = save;
-  P.sheet = sh;
-  if (P.compiled) renderPreview();
-  requestAnimationFrame(() => { drawGraph(); schedulePreview(0); });
-}
-
-function ensureHub() {
-  if (!P.graph.nodes.some((n) => n.kind === 'situation' && n.situation === 'normal')) {
-    P.graph.nodes.unshift({ id: 's-normal', kind: 'situation', situation: 'normal', x: 0, y: 0 });
-  }
-}
-async function loadBreed(k) {
-  try {
-    const r = await api('/api/breed?b=' + k + '&' + L());
-    if (!P) return;
-    const keep = { enabled: P.graph.enabled, verify_re: P.graph.verify_re, big_files: P.graph.big_files };
-    P.graph = Object.assign(r.graph, keep);
-    P.picked = null;
-    ensureHub();
-    $$('.breed', P.sheet.el).forEach((b) => b.classList.toggle('on', b.dataset.b === k));
-    $('#pName', P.sheet.el).value = P.graph.name || '';
-    drawGraph(); changed();
-    toast(tp('p.breed.loaded', { icon: breedIcon(k), name: r.graph.name }));
-  } catch (e) { toast(e.message); }
-}
-function addNode(kind, k) {
-  const g = P.graph;
-  if (kind === 'situation') {
-    const ex = g.nodes.find((n) => n.kind === 'situation' && n.situation === k);
-    if (ex) { toast(tp('p.sit.exists')); flashNode(ex.id); return; }
-    const n = { id: newId('s'), kind: 'situation', situation: k, x: 0, y: 0 };
-    g.nodes.push(n);
-    if (P.picked) { connect(P.picked, n.id); toast(tp('p.sit.linked')); }
-  } else {
-    const n = { id: newId('t'), kind: 'trait', trait: k, level: 2, x: 0, y: 0 };
-    g.nodes.push(n);
-    P.picked = n.id;   // 바로 이을 수 있게 골라 둔다
-    toast(tp('p.pick'));
-  }
-  g.breed = '';
-  $$('.breed', P.sheet.el).forEach((b) => b.classList.remove('on'));
-  drawGraph(); changed();
-  const cv = $('#canvas');
-  if (cv && P.sheet) {   // 시트 본문만 스크롤한다 - scrollIntoView 는 폰 틀까지 밀어 올린다
-    const sb = P.sheet.sb;
-    sb.scrollTo({ top: Math.max(0, cv.getBoundingClientRect().top - sb.getBoundingClientRect().top + sb.scrollTop - 60), behavior: 'smooth' });
-  }
-}
-function flashNode(id) {
-  const el = document.querySelector(`.node[data-id="${id}"]`);
-  if (!el) return;
-  el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.1)' }, { transform: 'scale(1)' }], { duration: 400, easing: 'cubic-bezier(.34,1.56,.64,1)' });
-}
-
-// 자동 배치 - 성향은 왼쪽, 상황은 오른쪽. 상황은 이어진 성향들의 높이 가운데에 둔다
-function layout(W) {
-  const g = P.graph;
-  const order = Object.keys(P.cat.situations);
-  const sits = g.nodes.filter((n) => n.kind === 'situation').sort((a, b) => order.indexOf(a.situation) - order.indexOf(b.situation));
-  const sIdx = (id) => sits.findIndex((s) => s.id === id);
-  const traits = g.nodes.filter((n) => n.kind === 'trait')
-    .map((n, i) => ({ n, i, k: Math.min(99, ...g.edges.filter((e) => e.from === n.id).map((e) => sIdx(e.to)).filter((x) => x >= 0)) }))
-    .sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.n);
-  const ROW = 96, SROW = 78, TOPY = 16;
-  traits.forEach((n, i) => { n.x = 14; n.y = TOPY + i * ROW; });
-  let last = -1e9;
-  sits.forEach((s, i) => {
-    const ys = g.edges.filter((e) => e.to === s.id).map((e) => g.nodes.find((n) => n.id === e.from)).filter(Boolean).map((n) => n.y + 10);
-    const want = ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : TOPY + i * SROW;
-    s.y = Math.max(want, last + SROW, TOPY);
-    s.x = Math.max(180, W - 150 - 14);
-    last = s.y;
-  });
-  return Math.max(TOPY + traits.length * ROW, last + SROW + 10, 170);
-}
-
-function drawGraph() {
-  const cv = $('#canvas');
-  if (!cv || !P) return;
-  const keepFocus = document.activeElement && document.activeElement.closest('.node') ? document.activeElement.closest('.node').dataset.id : P.focusId;
-  P.focusId = null;
-  $$('.node', cv).forEach((n) => n.remove());
-  const cat = P.cat;
-  const g = P.graph;
-  const H = layout(cv.clientWidth);
-  cv.style.height = H + 'px';
-  const linked = new Set(g.edges.map((e) => e.from));
-  const W3 = LVW();
-  g.nodes.forEach((n) => {
-    const el = document.createElement('div');
-    el.dataset.id = n.id;
-    el.tabIndex = 0;
-    el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
-    if (n.kind === 'trait') {
-      const tr = cat.traits[n.trait];
-      el.className = 'node trait' + (P.picked === n.id ? ' picked' : '') + (linked.has(n.id) ? '' : ' loose');
-      el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', `${tr.name} ${tp('p.lv.aria', { w: W3[n.level - 1] })}`);
-      el.dataset.tip = `${esc(n.level >= 2 ? tr.firm : tr.soft)}<br><span style="opacity:.7">${t('p.node.keys')}</span>`;
-      el.innerHTML = `<button class="x" aria-label="${esc(t('p.node.rm'))}" tabindex="-1">✕</button>
-        <div class="nt"><span class="ic">${tr.icon}</span>${esc(tr.name)}</div>
-        <div class="ns">${linked.has(n.id) ? esc(tr.short) : t('p.node.loose')}</div>
-        <div class="lvw">${[1, 2, 3].map((l) => `<button class="${l === n.level ? 'on' : ''}${l === 3 ? ' l3' : ''}" data-l="${l}" tabindex="-1" aria-label="${esc(t('p.lv.aria', { w: W3[l - 1] }))}" data-tip="${esc(t('p.lv' + l + '.tip'))}">${esc(W3[l - 1])}</button>`).join('')}</div>
-        <span class="port" data-tip="${esc(t('p.node.out'))}"></span>`;
-    } else {
-      const s = cat.situations[n.situation];
-      el.className = 'node sit' + (n.situation === 'normal' ? ' hub' : '') + (P.picked ? ' target' : '');
-      el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', s.name);
-      el.dataset.tip = t('p.sittip.' + n.situation) + (P.picked ? '<br>' + t('p.sit.click') : '');
-      el.innerHTML = `${n.situation === 'normal' ? '' : `<button class="x" aria-label="${esc(t('p.node.rm'))}" tabindex="-1">✕</button>`}
-        <div class="nt"><span class="ic">${s.icon}</span>${esc(s.name)}</div>
-        <div class="ns">${n.situation === 'normal' ? t('p.sit.always') : s.forceable ? `<span class="lock">${t('p.sit.lock')}</span>` : t('p.sit.model')}</div>
-        <span class="port-in"></span>`;
-    }
-    cv.appendChild(el);
-    bindNode(el, n);
-  });
-  drawWires();
-  if (keepFocus) { const f = cv.querySelector(`.node[data-id="${keepFocus}"]`); if (f) f.focus({ preventScroll: true }); }
-}
-function portPos(id, side) {
-  const el = document.querySelector(`.node[data-id="${id}"]`);
-  if (!el) return null;
-  return { x: el.offsetLeft + (side === 'out' ? el.offsetWidth + 2 : -2), y: el.offsetTop + el.offsetHeight / 2 };
-}
-const curve = (a, b) => { const dx = Math.max(30, Math.abs(b.x - a.x) / 2); return `M${a.x} ${a.y} C${a.x + dx} ${a.y} ${b.x - dx} ${b.y} ${b.x} ${b.y}`; };
-function drawWires(temp) {
-  const svg = $('#wires');
-  if (!svg || !P) return;
-  const lv = (id) => (P.graph.nodes.find((n) => n.id === id) || {}).level;
-  svg.innerHTML = P.graph.edges.map((e, i) => {
-    const a = portPos(e.from, 'out'), b = portPos(e.to, 'in');
-    return a && b ? `<path class="${lv(e.from) === 3 ? 'strong' : ''}" d="${curve(a, b)}" data-i="${i}"><title>${t('p.wire')}</title></path>` : '';
-  }).join('') + (temp ? `<path class="temp" d="${curve(temp.a, temp.b)}"/>` : '');
-  $$('path[data-i]', svg).forEach((p) => p.addEventListener('click', (e) => { e.stopPropagation(); P.graph.edges.splice(+p.dataset.i, 1); drawGraph(); changed(); }));
-}
-function connect(from, to) {
-  if (!P.graph.edges.some((e) => e.from === from && e.to === to)) { P.graph.edges.push({ from, to }); changed(); }
-  P.picked = null;
-  P.focusId = from;
-  drawGraph();
-}
-function removeNode(n) {
-  if (n.kind === 'situation' && n.situation === 'normal') return;
-  P.graph.nodes = P.graph.nodes.filter((m) => m.id !== n.id);
-  P.graph.edges = P.graph.edges.filter((ed) => ed.from !== n.id && ed.to !== n.id);
-  if (P.picked === n.id) P.picked = null;
-  drawGraph(); changed();
-}
-function bindNode(el, n) {
-  const cv = $('#canvas');
-  const x = el.querySelector('.x');
-  if (x) x.addEventListener('click', (e) => { e.stopPropagation(); removeNode(n); });
-  $$('.lvw button', el).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); n.level = +b.dataset.l; P.focusId = n.id; drawGraph(); changed(); }));
-  el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
-    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeNode(n); }
-    else if (n.kind === 'trait' && /^Digit[123]$/.test(e.code)) { e.preventDefault(); n.level = +e.code.slice(5); P.focusId = n.id; drawGraph(); changed(); }
-  });
-  if (n.kind === 'situation') {
-    el.addEventListener('click', (e) => { if (e.target.closest('.x')) return; if (P.picked) connect(P.picked, n.id); });
-    return;
-  }
-  el.addEventListener('click', (e) => {
-    if (e.target.closest('button, .port')) return;
-    P.picked = P.picked === n.id ? null : n.id;
-    P.focusId = n.id;
-    drawGraph();
-  });
-  const port = el.querySelector('.port');
-  port.addEventListener('pointerdown', (e) => {
-    e.stopPropagation(); e.preventDefault();
-    port.setPointerCapture(e.pointerId);
-    hideTip();
-    const sx = e.clientX, sy = e.clientY;
-    let over = null, moved = false;
-    const mv = (ev) => {
-      if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 6) moved = true;
-      if (!moved) return;
-      const r = cv.getBoundingClientRect();
-      drawWires({ a: portPos(n.id, 'out'), b: { x: ev.clientX - r.left, y: ev.clientY - r.top } });
-      const hit = document.elementFromPoint(ev.clientX, ev.clientY);
-      const tgt = hit && hit.closest('.node.sit');
-      if (over && over !== tgt) over.classList.remove('target');
-      over = tgt; if (over) over.classList.add('target');
-    };
-    const up = () => {
-      port.removeEventListener('pointermove', mv); port.removeEventListener('pointerup', up); port.removeEventListener('pointercancel', up);
-      if (!moved) { P.picked = P.picked === n.id ? null : n.id; drawGraph(); if (P.picked) toast(tp('p.pick')); return; }
-      if (over) connect(n.id, over.dataset.id); else drawWires();
-    };
-    port.addEventListener('pointermove', mv); port.addEventListener('pointerup', up); port.addEventListener('pointercancel', up);
-  });
-}
-function changed() { if (P) { P.dirty = true; P.armed = false; schedulePreview(180); } }
-function schedulePreview(ms) {
-  clearTimeout(previewTimer);
-  previewTimer = setTimeout(async () => {
-    if (!P) return;
-    const mine = P;
-    try { const c = (await api('/api/persona/preview', { graph: mine.graph, lang: LANG })).compiled; if (P === mine) { P.compiled = c; renderPreview(); } } catch (e) { /* 저장 때 다시 확인된다 */ }
-  }, ms);
-}
-function renderPreview() {
-  const el = $('#pPreview');
-  if (!el || !P || !P.compiled) return;
-  const c = P.compiled;
-  const now = $('#pNow');
-  if (now) {
-    const f = friendlyHtml(c.effective, P.cat);
-    now.innerHTML = `<div class="nh">${t(P.dirty ? 'p.now.dirty' : P.saved ? 'p.now.saved' : 'p.now.base')}</div>
-      ${f || `<p class="hint" style="margin:0">${t('p.now.empty')}</p>`}
-      ${c.enabled === false ? `<p class="hint" style="margin:6px 0 0;color:var(--bad)">${t('p.now.off')}</p>` : ''}
-      ${Object.keys(c.gate_notes || {}).length ? `<p class="hint" style="margin:6px 0 0">${t('p.now.lock')}</p>` : ''}`;
-  }
-  const gates = Object.values(c.gate_notes || {});
-  el.innerHTML = `${(c.warnings || []).map((w) => `<div class="warn">⚠️ ${esc(w)}</div>`).join('')}
-    <div class="say-box">
-      <div class="k" style="margin-top:0">${t('p.raw.start')}</div><pre>${esc(c.session || tp('p.raw.start.none'))}</pre>
-      <div class="k">${t('p.raw.turn')}</div><pre>${esc(c.turn || tp('p.raw.turn.none'))}</pre>
-      <div class="k">${t('p.raw.gate')}</div>${gates.length ? gates.map((v) => `<div class="gate">• ${esc(v)}</div>`).join('') : `<pre>${t('p.raw.gate.none')}</pre>`}
-    </div>
-    ${c.enabled === false ? `<div class="warn" style="margin-top:8px">${t('p.raw.off')}</div>` : ''}`;
-}
-
 // ---------------------------------------------------------------- 해마 일지
 async function pageJournal(alive) {
   let h;
@@ -1620,8 +1271,8 @@ async function pageSettings(alive) {
     <div class="h2">${t('s.keys')}</div>
     <div class="card" style="font-size:13px;line-height:2">
       ${kb('1')}${kb('2')}${kb('3')} ${t('s.keys.tabs')}<br>
-      ${t('s.keys.proj')} ${kb('C')} ${t('s.keys.ask')} ${kb('F')} ${t('s.keys.feed')} ${kb('O')} ${t('s.keys.opt')} ${kb('P')} ${t('s.keys.persona')} ${kb('M')} ${t('s.keys.mem')}<br>
-      ${kb('Esc')} ${t('s.keys.esc')} ${kb('⌘ Enter')} ${t('s.keys.send')} ${kb('⌘ S')} ${t('s.keys.save')}</div>
+      ${t('s.keys.proj')} ${kb('C')} ${t('s.keys.ask')} ${kb('F')} ${t('s.keys.feed')} ${kb('O')} ${t('s.keys.opt')} ${kb('M')} ${t('s.keys.mem')}<br>
+      ${kb('Esc')} ${t('s.keys.esc')} ${kb('⌘ Enter')} ${t('s.keys.send')}</div>
     <div class="card set" style="margin-top:20px"><div><div class="st">${t('s.quit')}</div><div class="sd">${t('s.quit.d')}</div></div>
       <button class="btn soft small" id="sQuit">${t('s.quit.btn')}</button></div>
     <button class="btn soft small" id="sWelcome" style="margin:16px auto 0;display:flex">${t('s.welcome')}</button>
@@ -1745,13 +1396,11 @@ document.addEventListener('keydown', (e) => {
   const top = SHEETS[SHEETS.length - 1];
   if (e.key === 'Escape') {
     if (e.isComposing) return;
-    if (P && P.picked && top && top.kind === 'persona') { P.picked = null; drawGraph(); return; }
     if (top) { closeSheet(top); return; }
     if (curPath()[0].startsWith('/p/')) location.hash = '#/';
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { if (top && top.submit) { e.preventDefault(); top.submit(); } return; }
-  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') { if (top && top.kind === 'persona' && top.submit) { e.preventDefault(); top.submit(); } return; }
   if (typing || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
   if (top) {
     if (top.kind === 'memory' && e.code === 'Slash') { e.preventDefault(); const q = $('#memQ', top.el); if (q) q.focus(); }
@@ -1759,7 +1408,7 @@ document.addEventListener('keydown', (e) => {
   }
   const path = curPath()[0];
   if (path.startsWith('/p/')) {
-    const map = { KeyF: '#aFeed', KeyO: '#aOpt', KeyP: '#aPersona', KeyM: '#aMem', KeyC: '#aAsk' };
+    const map = { KeyF: '#aFeed', KeyO: '#aOpt', KeyM: '#aMem', KeyC: '#aAsk' };
     if (map[e.code] && $(map[e.code])) { e.preventDefault(); $(map[e.code]).click(); return; }
     if (e.code === 'Slash' && $('#aMem')) { e.preventDefault(); $('#aMem').click(); return; }
   }
@@ -1774,7 +1423,6 @@ window.addEventListener('resize', () => {
   resizeTimer = setTimeout(() => {
     hideTip();
     if ($('#stage') && TOP) drawBubbles(TOP, false);
-    if (P && $('#canvas')) drawGraph();
   }, 150);
 });
 
@@ -1785,7 +1433,7 @@ setInterval(async () => {
   if (curPath()[0].startsWith('/settings')) return;
   if (document.activeElement && screen.contains(document.activeElement) && phone.classList.contains('kbd-mode')) return;
   const ov = await loadOverview();
-  const sig = ov ? JSON.stringify([ov.hippo, ov.queue, ov.config.enabled, ov.config.lang, ov.projects.map((p) => [p.count, p.mood.key, p.capacity, !!p.persona])]) : '';
+  const sig = ov ? JSON.stringify([ov.hippo, ov.queue, ov.config.enabled, ov.config.lang, ov.projects.map((p) => [p.count, p.mood.key, p.capacity])]) : '';
   if (sig && sig !== lastSig) { if (lastSig) { if (ov.config.lang !== LANG) setLang(ov.config.lang); route(); } lastSig = sig; }
 }, 10000);
 

@@ -1,6 +1,6 @@
 {
   "name": "brain-panel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "brain 기억 상태를 입력창 위 한 줄과 옆 패널로 보여 주고 켜고 끈다",
   "author": { "name": "FuJiGraphics" },
   "types": "./types/index.d.ts"

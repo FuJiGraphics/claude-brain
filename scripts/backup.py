@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""brain 백업과 옮기기 - 기억(cortex)과 성격(persona)을 zip 하나로 묶고, 다른 컴퓨터에서 그 zip 으로 되살린다.
+"""brain 백업과 옮기기 - 기억(cortex)을 zip 하나로 묶고, 다른 컴퓨터에서 그 zip 으로 되살린다.
 
 사용법:
   backup.py make [폴더]        zip 을 만든다(기본: ~/Downloads, 없으면 홈). 경로를 출력한다. /claude-brain-backup, 앱 설정이 부른다
   backup.py restore <zip>     지금 기억을 .active/before-restore-<시각>/ 로 옮겨 두고 zip 의 기억으로 바꾼다
 
-들어가는 것: cortex/ (해마 런타임 상태 .hippocampus 는 빼고 기억 강도 strength.json 만), persona/, .active/brain-born, manifest.json.
+들어가는 것: cortex/ (해마 런타임 상태 .hippocampus 는 빼고 기억 강도 strength.json 만), .active/brain-born, manifest.json.
 설정(.active/config: 언어, 모델)은 기기마다 다를 수 있어 넣지 않는다.
 되살릴 때 홈 폴더가 다르면(사용자 이름이 다른 컴퓨터) registry 의 프로젝트 경로 앞부분을 이 컴퓨터의 홈으로 바꾼다.
 해마가 일하는 중이면 되살리지 않는다(기억 저장소에 동시에 쓰게 된다).
@@ -22,7 +22,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BRAIN = os.path.dirname(HERE)
 CX = os.path.join(BRAIN, 'cortex')
 ACTIVE = os.path.join(BRAIN, '.active')
-PERSONA = os.environ.get('BRAIN_PERSONA_DIR') or os.path.join(BRAIN, 'persona')
 sys.path.insert(0, HERE)
 import plat  # noqa: E402
 from cli_i18n import m  # noqa: E402
@@ -62,10 +61,6 @@ def make(d=None):
         st = os.path.join(CX, '.hippocampus', 'strength.json')
         if os.path.isfile(st):
             z.write(st, 'cortex/.hippocampus/strength.json')
-        if os.path.isdir(PERSONA):
-            for f in sorted(os.listdir(PERSONA)):
-                if f.endswith('.json'):
-                    z.write(os.path.join(PERSONA, f), 'persona/' + f)
         born = os.path.join(ACTIVE, 'brain-born')
         if os.path.isfile(born):
             z.write(born, '.active/brain-born')
@@ -116,17 +111,12 @@ def restore(zpath):
         os.makedirs(CX, exist_ok=True)
         if os.path.isdir(os.path.join(keep, 'cortex', '.hippocampus')):   # 큐, 로그 같은 런타임 상태는 이 기기 것을 그대로 쓴다
             shutil.move(os.path.join(keep, 'cortex', '.hippocampus'), hc)
-    if os.path.isdir(PERSONA):
-        shutil.copytree(PERSONA, os.path.join(keep, 'persona'))
     n = 0
     for info in z.infolist():
         q = info.filename.replace('\\', '/')
-        if q.endswith('/') or q == 'manifest.json':
+        if q.endswith('/') or q == 'manifest.json' or q.startswith('persona/'):   # persona/ 는 없어진 기능의 설정 - 옛 백업에 들어 있어도 건너뛴다
             continue
-        if q.startswith('persona/'):
-            t = os.path.join(PERSONA, q[len('persona/'):])
-        else:
-            t = os.path.join(BRAIN, *q.split('/'))
+        t = os.path.join(BRAIN, *q.split('/'))
         os.makedirs(os.path.dirname(t), exist_ok=True)
         with z.open(info) as src, open(t, 'wb') as dst:
             shutil.copyfileobj(src, dst)

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """홍보 영상용 가상의 데모 뇌를 만든다 - 실제 기억(cortex)과 완전히 분리된 폴더에.
-사용법: make_demo.py <출력 폴더> [--lang ko|en|ja|zh]   → <출력>/cortex, <출력>/active, <출력>/persona
+사용법: make_demo.py <출력 폴더> [--lang ko|en|ja|zh]   → <출력>/cortex, <출력>/active
 한국어가 원본이고, 다른 언어는 promo/demo/<언어>.json(translate_demo.py 가 만든 번역)으로 제목, 키워드, 본문, 설명, 일지를 바꾼다.
-서버를 BRAIN_CORTEX=<출력>/cortex BRAIN_ACTIVE=<출력>/active BRAIN_PERSONA_DIR=<출력>/persona 로 띄우면 이 데모를 보여 준다."""
+서버를 BRAIN_CORTEX=<출력>/cortex BRAIN_ACTIVE=<출력>/active 로 띄우면 이 데모를 보여 준다."""
 import json
 import os
 import shutil
@@ -158,7 +158,7 @@ def main():
     localize(lang)
     out = os.path.abspath(a[0])
     shutil.rmtree(out, ignore_errors=True)
-    cx, act, per = os.path.join(out, 'cortex'), os.path.join(out, 'active'), os.path.join(out, 'persona')
+    cx, act = os.path.join(out, 'cortex'), os.path.join(out, 'active')
     rows, strength = [], {}
     for slug, stack, note, idx in PROJECTS:
         rows.append('| /Users/demo/dev/%s | %s | %s | - | %s |' % (slug, slug, stack, note))
@@ -201,12 +201,6 @@ def main():
     # 앱 상태: 설치일(옮겨 온 기억이 없게 오래전), 설정
     w(os.path.join(act, 'brain-born'), time.strftime('%Y-%m-%d', time.localtime(NOW - 23 * DAY)) + '\n', 23)
     w(os.path.join(act, 'config'), 'enabled=1\nhippocampus_model=claude-sonnet-5-5\nhippocampus_effort=medium\nlang=%s\n' % lang)
-    # 성격: 습관 앱은 부엉이
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scripts'))
-    os.environ['BRAIN_PERSONA_DIR'] = per
-    import persona
-    persona.PERSONA_DIR = per
-    persona.save('habit-tracker', persona.from_breed('owl', lang))
     print(out)
 
 

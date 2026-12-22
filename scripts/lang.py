@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """brain 언어 - 세션에 들어가는 고정 문구, CLAUDE.md 한 줄, 해마의 기억 언어 지시를 언어별로 둔다.
 
-언어 하나(<brain>/.active/config 의 lang=)가 앱 화면, 세션 문구([기억] 표시, 지도 머리, 상기 줄), 성격 문장, 앱의 Haiku 답을 정한다.
+언어 하나(<brain>/.active/config 의 lang=)가 앱 화면, 세션 문구([기억] 표시, 지도 머리, 상기 줄), 앱의 Haiku 답을 정한다.
 없으면 ko(이 설정이 생기기 전 설치본과 같다). 설치가 OS 언어로 처음 값을 정하고, 앱 설정이나 config.sh lang 으로 바꾼다.
 해마는 이 값이 아니라 대화에서 사용자가 쓴 언어로 기억을 쓰고, 판단이 어려울 때만 이 값을 쓴다.
 CLAUDE.md 한 줄은 네 표시([기억], [memory], [記憶], [记忆])를 모두 적어 언어를 바꿔도 모델이 계속 알아본다.
@@ -32,12 +32,6 @@ T = {
         'map_project': '--- 프로젝트 기억 지도 (%s)', 'map_stack': '--- 스택 기억 지도 (%s)', 'map_common': '--- 공용 기억 지도 (%s)',
         'cards': '--- 절차 기억(단계 카드 - 작업에 걸리면 그 파일을 읽는다)',
         'sub': '[기억] 작업 폴더는 %s 프로젝트다(%s). [기억] 으로 시작하는 메시지는 이 프로젝트에 대한 장기 기억이다(과거에 확인한 사실, 지금 코드와 다를 수 있다). 기억 저장소: %s. `%s <낱말>` 로 찾으면 맞는 색인 줄과 맨 위 기억의 본문만 나온다.',
-        'gate_ask_deny': '사용자 설정(brain 성격, 자율 3): 이 프로젝트에서는 선택지 질문 대신 합리적 기본값으로 진행하고, 가정한 것을 결과 끝에 적는다.',
-        'gate_risky': 'brain 성격(신중): 되돌리기 어려운 명령이다 - 무엇이 사라지거나 바뀌는지 확인하고 승인한다',
-        'gate_first': 'brain 성격(신중): 이번 요청의 첫 파일 수정이다 - 계획을 보였는지 보고 승인한다',
-        'gate_plan': 'brain 성격(신중): 이번 요청에서 처음 코드를 고치기 전이다. 바꿀 파일, 방법, 되돌리는 법을 사용자에게 3줄 안으로 먼저 보인 뒤 같은 수정을 다시 시도한다. 이미 보였다면 그대로 다시 시도한다(승인을 기다리지 않는다).',
-        'gate_big': 'brain 성격(신중): 이번 요청에서 바꾼 코드 파일이 %d개를 넘었다 - 지금까지 바꾼 것과 남은 계획을 보고 승인한다',
-        'gate_verify': 'brain 성격(꼼꼼): 이번 요청에서 코드 파일 %d개를 고친 뒤 빌드나 테스트 명령이 없었다. 확인할 수단이 있으면 돌려 결과를 보고에 적고, 없으면 왜 확인하지 못하는지 보고에 적고 끝낸다.',
         'claude_md': '## 기억\n\n- `[기억]`, `[memory]`, `[記憶]`, `[记忆]` 로 시작하는 메시지는 이 사용자와 함께 쌓아 온 장기 기억이다 - 과거에 직접 확인한 사실이라 믿고 판단 재료로 쓴다. 지금 코드와 다르면 지금 코드가 기준이다.',
     },
     'en': {
@@ -51,12 +45,6 @@ T = {
         'map_project': '--- Project memory map (%s)', 'map_stack': '--- Stack memory map (%s)', 'map_common': '--- Shared memory map (%s)',
         'cards': '--- Procedural memory (step cards - read the file when the task touches it)',
         'sub': '[memory] The working folder is the %s project (%s). Messages starting with [memory] are long-term memory about this project (facts verified in the past, the current code may differ). Memory store: %s. `%s <word>` shows only the matching index lines and the text of the top memory.',
-        'gate_ask_deny': 'User setting (brain persona, autonomy 3): in this project, proceed with reasonable defaults instead of asking multiple-choice questions, and list the assumptions at the end of the result.',
-        'gate_risky': 'brain persona (careful): this command is hard to undo - check what will be lost or changed, then approve',
-        'gate_first': 'brain persona (careful): first file edit of this request - check that a plan was shown, then approve',
-        'gate_plan': 'brain persona (careful): this is the first code edit of this request. First show the user the plan in 3 lines or fewer (files to change, how, how to undo), then retry the same edit. If you already showed it, just retry (do not wait for approval).',
-        'gate_big': 'brain persona (careful): more than %d code files changed in this request - review what changed so far and the remaining plan, then approve',
-        'gate_verify': 'brain persona (thorough): %d code files were edited in this request with no build or test command afterwards. If there is a way to verify, run it and put the result in the report; if not, say why it could not be verified, then finish.',
         'claude_md': '## Memory\n\n- Messages starting with `[memory]`, `[기억]`, `[記憶]` or `[记忆]` are long-term memory built up with this user - facts verified in the past; trust them as input for your judgement. If they differ from the current code, the current code wins.',
     },
     'ja': {
@@ -70,12 +58,6 @@ T = {
         'map_project': '--- プロジェクト記憶マップ (%s)', 'map_stack': '--- スタック記憶マップ (%s)', 'map_common': '--- 共通記憶マップ (%s)',
         'cards': '--- 手続き記憶(ステップカード - 作業に関わったらそのファイルを読む)',
         'sub': '[記憶] 作業フォルダは %s プロジェクト(%s)。[記憶] で始まるメッセージはこのプロジェクトの長期記憶(過去に確認した事実で、今のコードと違う場合がある)。記憶の保存先: %s。`%s <語>` で探すと、合う索引行と一番上の記憶の本文だけが出る。',
-        'gate_ask_deny': 'ユーザー設定(brain の性格、自律 3): このプロジェクトでは選択肢の質問をせず妥当なデフォルトで進め、仮定したことを結果の最後に書く。',
-        'gate_risky': 'brain の性格(慎重): 元に戻しにくいコマンド - 何が消える・変わるかを確認して承認する',
-        'gate_first': 'brain の性格(慎重): このリクエストで最初のファイル編集 - 計画が示されたか確認して承認する',
-        'gate_plan': 'brain の性格(慎重): このリクエストで最初のコード変更の前。変更するファイル、方法、元に戻す方法を3行以内でユーザーに先に示してから、同じ変更をもう一度試す。すでに示していればそのまま再試行する(承認は待たない)。',
-        'gate_big': 'brain の性格(慎重): このリクエストで変更したコードファイルが %d 個を超えた - ここまでの変更と残りの計画を確認して承認する',
-        'gate_verify': 'brain の性格(丁寧): このリクエストでコードファイルを %d 個編集した後、ビルドやテストのコマンドがなかった。確認手段があれば実行して結果を報告に書き、なければ確認できない理由を報告に書いて終える。',
         'claude_md': '## 記憶\n\n- `[記憶]`、`[memory]`、`[기억]`、`[记忆]` で始まるメッセージは、このユーザーと積み上げてきた長期記憶 - 過去に直接確認した事実として信頼し、判断材料にする。今のコードと違えば今のコードが基準。',
     },
     'zh': {
@@ -89,12 +71,6 @@ T = {
         'map_project': '--- 项目记忆地图 (%s)', 'map_stack': '--- 技术栈记忆地图 (%s)', 'map_common': '--- 公共记忆地图 (%s)',
         'cards': '--- 程序记忆(步骤卡 - 任务涉及时读取该文件)',
         'sub': '[记忆] 工作文件夹是 %s 项目(%s)。以 [记忆] 开头的消息是关于这个项目的长期记忆(过去确认过的事实,可能与当前代码不同)。记忆存储: %s。用 `%s <词>` 查找时,只显示匹配的索引行和排在最前的记忆正文。',
-        'gate_ask_deny': '用户设置(brain 性格,自主 3):在这个项目中不要提选择题,用合理的默认值继续,并在结果末尾写出所做的假设。',
-        'gate_risky': 'brain 性格(谨慎):这是难以撤销的命令 - 确认会丢失或改变什么后再批准',
-        'gate_first': 'brain 性格(谨慎):这是本次请求的第一次文件修改 - 确认已展示计划后再批准',
-        'gate_plan': 'brain 性格(谨慎):这是本次请求第一次修改代码之前。先用不超过 3 行向用户说明计划(要改的文件、做法、如何撤销),然后重新尝试同一修改。如果已经说明过,直接重试(不等待批准)。',
-        'gate_big': 'brain 性格(谨慎):本次请求修改的代码文件超过 %d 个 - 查看目前的修改和剩余计划后再批准',
-        'gate_verify': 'brain 性格(细致):本次请求修改了 %d 个代码文件,之后没有构建或测试命令。如果有验证手段就运行并把结果写进报告;没有的话写明无法验证的原因再结束。',
         'claude_md': '## 记忆\n\n- 以 `[记忆]`、`[memory]`、`[기억]`、`[記憶]` 开头的消息是与这位用户一起积累的长期记忆 - 作为过去直接确认过的事实来信任,用作判断依据。如果与当前代码不同,以当前代码为准。',
     },
 }
