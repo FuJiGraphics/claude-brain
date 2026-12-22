@@ -220,7 +220,7 @@ PY
   # 사용 한도, 로그인, 네트워크,일시 장애로 멈춘 항목은 실패가 아니다 - 요청을 큐 제자리로 되돌리고 데몬만 멈춘다(다음 투입이나 밤 잠이 다시 띄운다).
   # 실패로 마감하면 그 대화 구간은 다시 재생되지 않는다(재생 위치는 요청 때 이미 넘어갔다). 30번 넘게 보류되면 실패로 마감한다.
   if [ ! -f "$done_file" ] && [ -n "$mode" ] && [ "$status" != "timeout" ] && \
-     grep -qiE "hit your .*limit|usage limit|rate.?limit|overloaded|not logged in|please run /login|invalid api key|API Error: 5[0-9][0-9]|connection error|request timed out|ECONNRESET|ETIMEDOUT|ENOTFOUND|fetch failed|network error|socket hang up" "$log" 2>/dev/null; then
+     grep -qiE "hit your .*limit|usage limit|rate.?limit|overloaded|not logged in|please run /login|claude auth login|failed to authenticate|login reached its time limit|login expired|invalid api key|API Error: 5[0-9][0-9]|connection error|request timed out|ECONNRESET|ETIMEDOUT|ENOTFOUND|fetch failed|network error|socket hang up" "$log" 2>/dev/null; then
     nd="$(nw_py - "$req" <<'PY'
 import json, sys
 p = sys.argv[1]; d = json.load(open(p, encoding='utf-8'))
