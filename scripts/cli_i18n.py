@@ -703,6 +703,59 @@ TEXT['zh'].update({
     'rc.usage': '用法: recall.sh [--root <路径>] <名称>...',
 })
 
+# ---------------------------------------------------------------- 세션 안 패널(mods/brain-panel), 요청 떠올림 설정, 훅 점검
+TEXT['ko'].update({
+    'in.panel_on': '기억 패널을 설치했어요: 새 세션의 입력창 위에 한 줄이 나와요 (터미널, 데스크톱 앱 Code 탭)',
+    'in.panel_skip': '기억 패널은 건너뛰었어요 (이 Claude Code 버전이 지원하지 않거나 설치가 막혔어요). 기억 기능은 그대로 작동해요',
+    'cfg.prompt_off': '요청 시점 떠올림: 꺼짐 (켜기: config.sh prompt on)',
+    'st.hooks_old': '== 걸린 훅이 코드보다 오래됐어요 (빠진 훅 %s개). bash %s 를 다시 실행해 주세요',
+    'pn.name': '기억', 'pn.on': '기억 켜짐', 'pn.off': '기억 꺼짐', 'pn.muted': '이 프로젝트는 쉬는 중', 'pn.none': '등록 안 된 폴더',
+    'pn.count': '%s개', 'pn.just': '방금', 'pn.turn_on': '켜기', 'pn.turn_off': '끄기', 'pn.panel': '패널',
+    'pn.all': '전체', 'pn.here': '이 프로젝트', 'pn.prompt': '요청 때 떠올리기', 'pn.session': '이번 세션에 떠오른 기억', 'pn.session_none': '아직 없어요. 파일을 열거나 고치면 관련 기억이 여기 나와요',
+    'pn.search': '기억 검색', 'pn.search_ph': '파일, 오류, 증상', 'pn.search_none': '찾은 기억이 없어요', 'pn.results': '검색 결과', 'pn.back': '목록으로', 'pn.stale': '낡음 가능',
+    'pn.state': '상태', 'pn.hippo': '해마', 'pn.idle': '쉬는 중', 'pn.busy': '기억 정리 중', 'pn.queue': '대기 %s건', 'pn.login': '로그인 필요 - 터미널에서 claude 를 실행해 다시 로그인해 주세요',
+    'pn.sleep': '마지막 밤 정리', 'pn.never': '아직 없어요', 'pn.hits': '떠올린 기억을 열어 본 비율 (14일)', 'pn.usage': '7일 사용량', 'pn.usage_v': '%s번, 약 $%s',
+    'pn.hooks_old': '훅이 코드보다 오래됐어요. install.sh 를 다시 실행해 주세요', 'pn.app': 'brain 앱 열기', 'pn.fail': 'brain 상태를 읽지 못했어요', 'pn.cmd': '기억 패널 열기',
+})
+TEXT['en'].update({
+    'in.panel_on': 'Memory panel installed: new sessions show one line above the prompt (terminal and the desktop app Code tab)',
+    'in.panel_skip': 'Skipped the memory panel (this Claude Code version does not support it, or the install was blocked). Memories work as usual',
+    'cfg.prompt_off': 'Recall at prompt time: off (turn on: config.sh prompt on)',
+    'st.hooks_old': '== The installed hooks are older than the code (missing: %s). Run bash %s again',
+    'pn.name': 'Memory', 'pn.on': 'Memory on', 'pn.off': 'Memory off', 'pn.muted': 'resting in this project', 'pn.none': 'folder not registered',
+    'pn.count': '%s memories', 'pn.just': 'just now', 'pn.turn_on': 'Turn on', 'pn.turn_off': 'Turn off', 'pn.panel': 'Panel',
+    'pn.all': 'Everywhere', 'pn.here': 'This project', 'pn.prompt': 'Recall at prompt time', 'pn.session': 'Recalled in this session', 'pn.session_none': 'Nothing yet. Open or edit a file and related memories appear here',
+    'pn.search': 'Search memories', 'pn.search_ph': 'file, error, symptom', 'pn.search_none': 'No memory found', 'pn.results': 'Results', 'pn.back': 'Back to list', 'pn.stale': 'may be outdated',
+    'pn.state': 'Status', 'pn.hippo': 'Hippocampus', 'pn.idle': 'resting', 'pn.busy': 'writing memories', 'pn.queue': '%s waiting', 'pn.login': 'Login needed - run claude in a terminal and log in again',
+    'pn.sleep': 'Last nightly tidy-up', 'pn.never': 'not yet', 'pn.hits': 'Recalled memories that were opened (14 days)', 'pn.usage': 'Usage, 7 days', 'pn.usage_v': '%s runs, about $%s',
+    'pn.hooks_old': 'The hooks are older than the code. Run install.sh again', 'pn.app': 'Open the brain app', 'pn.fail': 'Could not read the brain status', 'pn.cmd': 'Open the memory panel',
+})
+TEXT['ja'].update({
+    'in.panel_on': '記憶パネルをインストールしました: 新しいセッションの入力欄の上に1行表示されます(ターミナル、デスクトップアプリの Code タブ)',
+    'in.panel_skip': '記憶パネルはスキップしました(この Claude Code のバージョンが対応していないか、インストールがブロックされました)。記憶の機能はそのまま動きます',
+    'cfg.prompt_off': '依頼時の想起: オフ(オンにする: config.sh prompt on)',
+    'st.hooks_old': '== 設定済みのフックがコードより古くなっています(不足 %s 件)。bash %s をもう一度実行してください',
+    'pn.name': '記憶', 'pn.on': '記憶オン', 'pn.off': '記憶オフ', 'pn.muted': 'このプロジェクトではお休み中', 'pn.none': '未登録のフォルダ',
+    'pn.count': '%s 件', 'pn.just': '直前', 'pn.turn_on': 'オンにする', 'pn.turn_off': 'オフにする', 'pn.panel': 'パネル',
+    'pn.all': '全体', 'pn.here': 'このプロジェクト', 'pn.prompt': '依頼時に想起', 'pn.session': 'このセッションで浮かんだ記憶', 'pn.session_none': 'まだありません。ファイルを開いたり編集したりすると、関連する記憶がここに出ます',
+    'pn.search': '記憶を検索', 'pn.search_ph': 'ファイル、エラー、症状', 'pn.search_none': '見つかりませんでした', 'pn.results': '検索結果', 'pn.back': '一覧へ', 'pn.stale': '古い可能性',
+    'pn.state': '状態', 'pn.hippo': '海馬', 'pn.idle': '待機中', 'pn.busy': '記憶を整理中', 'pn.queue': '待ち %s 件', 'pn.login': 'ログインが必要です - ターミナルで claude を実行して、もう一度ログインしてください',
+    'pn.sleep': '最後の夜の整理', 'pn.never': 'まだありません', 'pn.hits': '浮かんだ記憶を開いた割合(14日)', 'pn.usage': '7日間の使用量', 'pn.usage_v': '%s 回、約 $%s',
+    'pn.hooks_old': 'フックがコードより古くなっています。install.sh をもう一度実行してください', 'pn.app': 'brain アプリを開く', 'pn.fail': 'brain の状態を読めませんでした', 'pn.cmd': '記憶パネルを開く',
+})
+TEXT['zh'].update({
+    'in.panel_on': '已安装记忆面板: 新会话的输入框上方会显示一行(终端和桌面应用的 Code 标签页)',
+    'in.panel_skip': '已跳过记忆面板(这个 Claude Code 版本不支持,或安装被阻止)。记忆功能照常工作',
+    'cfg.prompt_off': '提交请求时的回忆: 关闭(开启: config.sh prompt on)',
+    'st.hooks_old': '== 已安装的钩子比代码旧(缺少 %s 个)。请重新运行 bash %s',
+    'pn.name': '记忆', 'pn.on': '记忆已开启', 'pn.off': '记忆已关闭', 'pn.muted': '在这个项目中休息', 'pn.none': '未登记的文件夹',
+    'pn.count': '%s 个', 'pn.just': '刚刚', 'pn.turn_on': '开启', 'pn.turn_off': '关闭', 'pn.panel': '面板',
+    'pn.all': '全部', 'pn.here': '这个项目', 'pn.prompt': '提交请求时回忆', 'pn.session': '本次会话想起的记忆', 'pn.session_none': '还没有。打开或修改文件后,相关记忆会显示在这里',
+    'pn.search': '搜索记忆', 'pn.search_ph': '文件、错误、症状', 'pn.search_none': '没有找到记忆', 'pn.results': '搜索结果', 'pn.back': '返回列表', 'pn.stale': '可能已过时',
+    'pn.state': '状态', 'pn.hippo': '海马', 'pn.idle': '休息中', 'pn.busy': '正在整理记忆', 'pn.queue': '等待 %s 个', 'pn.login': '需要登录 - 请在终端运行 claude 重新登录',
+    'pn.sleep': '上次夜间整理', 'pn.never': '还没有', 'pn.hits': '想起的记忆被打开的比例(14天)', 'pn.usage': '7天用量', 'pn.usage_v': '%s 次,约 $%s',
+    'pn.hooks_old': '钩子比代码旧。请重新运行 install.sh', 'pn.app': '打开 brain 应用', 'pn.fail': '无法读取 brain 状态', 'pn.cmd': '打开记忆面板',
+})
 
 def lang_now(lang=None):
     return lang if lang in L.LANGS else L.current()

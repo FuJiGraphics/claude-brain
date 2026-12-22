@@ -14,7 +14,9 @@ python 3.7 호환을 지킨다(_lib.sh 의 nw_find_python 하한). 조정값의 
 이름마다 검색 순서
   1. 인덱스 줄(레이어 루트의 INDEX.md, *index*.md): 1순위 그대로(대소문자 무시) > 별칭 > 정규화 > 다단어
   2. 1순위나 별칭 히트가 있으면 링크 밖 본문 언급을 한 줄로 덧붙인다
-  3. 1순위나 별칭 히트가 없으면 본문 대체 검색(이름 그대로), 그것도 없으면 여러 단어 이름에 한해 단어 일부 일치
+  3. 1순위나 별칭 히트가 없으면 본문 대체 검색(이름 그대로)
+  4. 1순위나 별칭 히트가 없으면 순위 검색(ranker.py)의 앞 기억들을 결론 한 줄과 함께 덧붙인다 - 빈손으로 끝나지 않게.
+     순위 검색을 못 쓰면 여러 단어 이름에 한해 단어 일부 일치
 속도: 거르기는 UTF-8 바이트(소문자,정규화 사본)로 하고 맞은 줄만 문자열로 푼다. re,glob 는 기동 비용 때문에 쓰지 않는다.
 """
 import math
@@ -30,25 +32,29 @@ LB = {
            'hit': '히트: %s:%d', 'more_hit_slug': '추가 히트: %s:%d [%s]', 'more_hit': '추가 히트: %s:%d', 'rest': '그 외 히트 %d건 (표시 생략)',
            'place': '%s (%d곳)', 'others': ' 외 %d개', 'mention': '본문 언급(인덱스 밖, 노트북 기준): %s%s', 'cand': '본문 후보(인덱스 밖): %s (%d곳) - …%s…',
            'cand_more': '본문 후보 그 외 %d개 파일', 'rel_cand': '연관 후보(단어 일부 %s): %s - …%s…', 'rel_hit': '연관 후보(단어 일부 %s): %s:%d',
-           'rel_body': '연관 본문(단어 일부 %s): %s - %s', 'check': '대조: "%s" → 히트 %d (log #%s)', 'log': '기록: %s'},
+           'rel_body': '연관 본문(단어 일부 %s): %s - %s', 'near': '가까운 기억(순위 - 이 말이 그대로 있지는 않다):', 'near_row': '   %s (`%s`)',
+           'check': '대조: "%s" → 히트 %d (log #%s)', 'log': '기록: %s'},
     'en': {'nofile': '   (memory file missing: %s)', 'seen': '   --- memory: %s (already shown in this session - Read it if needed)', 'body': '   --- memory: %s (%d lines)',
            'cut': '   | … (rest omitted - full text at the path above)', 'alias': '(alias: %s) ', 'norm': '(normalized match) ', 'words': '(word match: %s) ',
            'hit': 'hit: %s:%d', 'more_hit_slug': 'more hits: %s:%d [%s]', 'more_hit': 'more hits: %s:%d', 'rest': '%d more hits (not shown)',
            'place': '%s (%d places)', 'others': ' and %d more', 'mention': 'mentioned in memory files (outside indexes): %s%s', 'cand': 'memory file candidate (outside indexes): %s (%d places) - …%s…',
            'cand_more': '%d more candidate files', 'rel_cand': 'related candidate (partial words %s): %s - …%s…', 'rel_hit': 'related candidate (partial words %s): %s:%d',
-           'rel_body': 'related memory (partial words %s): %s - %s', 'check': 'searched: "%s" → %d hits (log #%s)', 'log': 'log: %s'},
+           'rel_body': 'related memory (partial words %s): %s - %s', 'near': 'closest memories (ranked - the words do not match exactly):', 'near_row': '   %s (`%s`)',
+           'check': 'searched: "%s" → %d hits (log #%s)', 'log': 'log: %s'},
     'ja': {'nofile': '   (記憶ファイルがありません: %s)', 'seen': '   --- 記憶: %s (このセッションで表示済み - 必要なら Read)', 'body': '   --- 記憶: %s (%d 行)',
            'cut': '   | … (以下省略 - 全文は上のパス)', 'alias': '(別名: %s) ', 'norm': '(正規化一致) ', 'words': '(単語一致: %s) ',
            'hit': 'ヒット: %s:%d', 'more_hit_slug': '追加ヒット: %s:%d [%s]', 'more_hit': '追加ヒット: %s:%d', 'rest': 'ほかのヒット %d 件 (表示省略)',
            'place': '%s (%d か所)', 'others': ' ほか %d 件', 'mention': '記憶本文での言及(索引の外): %s%s', 'cand': '本文の候補(索引の外): %s (%d か所) - …%s…',
            'cand_more': '本文の候補 ほか %d ファイル', 'rel_cand': '関連候補(単語の一部 %s): %s - …%s…', 'rel_hit': '関連候補(単語の一部 %s): %s:%d',
-           'rel_body': '関連する記憶(単語の一部 %s): %s - %s', 'check': '照合: "%s" → ヒット %d (log #%s)', 'log': '記録: %s'},
+           'rel_body': '関連する記憶(単語の一部 %s): %s - %s', 'near': '近い記憶(順位 - この語がそのままあるわけではない):', 'near_row': '   %s (`%s`)',
+           'check': '照合: "%s" → ヒット %d (log #%s)', 'log': '記録: %s'},
     'zh': {'nofile': '   (记忆文件不存在: %s)', 'seen': '   --- 记忆: %s (本会话已显示 - 需要时用 Read)', 'body': '   --- 记忆: %s (%d 行)',
            'cut': '   | … (以下省略 - 全文见上面的路径)', 'alias': '(别名: %s) ', 'norm': '(规范化匹配) ', 'words': '(单词匹配: %s) ',
            'hit': '命中: %s:%d', 'more_hit_slug': '更多命中: %s:%d [%s]', 'more_hit': '更多命中: %s:%d', 'rest': '另外 %d 个命中 (未显示)',
            'place': '%s (%d 处)', 'others': ' 等 %d 个', 'mention': '记忆正文中提到(索引之外): %s%s', 'cand': '正文候选(索引之外): %s (%d 处) - …%s…',
            'cand_more': '正文候选 另外 %d 个文件', 'rel_cand': '相关候选(部分单词 %s): %s - …%s…', 'rel_hit': '相关候选(部分单词 %s): %s:%d',
-           'rel_body': '相关记忆(部分单词 %s): %s - %s', 'check': '查找: "%s" → 命中 %d (log #%s)', 'log': '记录: %s'},
+           'rel_body': '相关记忆(部分单词 %s): %s - %s', 'near': '最接近的记忆(按排名 - 并非原词匹配):', 'near_row': '   %s (`%s`)',
+           'check': '查找: "%s" → 命中 %d (log #%s)', 'log': '记录: %s'},
 }
 _LANG = []
 
@@ -93,6 +99,7 @@ FUZZY_MIN_RATIO = 0.5   # 단어 일부 일치로 칠 최소 비율(최소 2단�
 FUZZY_COMPACT = True    # 연관 후보를 한 줄로(링크된 본문 경로 + 일치 앞뒤 창), False 면 히트처럼 두 줄
 FUZZY_WIN = 60          # 한 줄 연관 후보의 일치 앞뒤 창
 FUZZY_BODY_SCOPE = 'linked'  # 'linked' = 단어가 나온 인덱스 줄이 가리키는 본문만 채점, 'all' = 본문 전부를 단어마다 훑는다
+RANK_TOP = 5            # 순위 검색으로 덧붙일 기억 수
 BM25_K1 = 1.2
 BM25_B = 0.75
 TITLE_BOOST = 1.0       # 제목 줄(첫 줄)에 나온 단어의 추가 가중(idf 배수)
@@ -1202,8 +1209,29 @@ def search_name(ctx, name):
     return r
 
 
-def render_name(ctx, name, bodies_seen):
+def finder(slug, stack, cx, active):
+    """[순위 검색 함수] 이름 → [(기억 절대 경로, 결론 한 줄)]. 만들 수 없으면 None"""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import ranker
+        r = ranker.Ranker(cx, active)
+        lay = ranker.layers_of(slug, stack)
+    except Exception:
+        return None
+
+    def find(name):
+        try:
+            rels = [x for x, _ in r.search(name, lay, RANK_TOP)]
+            t = r.titles(rels) if r.ok else {}
+            return [(npath(os.path.join(cx, x)), t.get(x) or os.path.basename(x)[:-3].replace('-', ' ')) for x in rels]
+        except Exception:
+            return []
+    return find
+
+
+def render_name(ctx, name, bodies_seen, find=None):
     """[이름 하나의 출력]
+    - find: 순위 검색 함수(finder). 있으면 단어 일부 일치 대신 쓴다
     - 반환: (대조 줄 앞까지의 출력 줄, 로그 files 목록, per 사전)
     """
     hits, ments, cands, cand_more, fz, fzb = search_name(ctx, name)
@@ -1276,6 +1304,15 @@ def render_name(ctx, name, bodies_seen):
         candidates.append(p)
     if cand_more:
         lines.append(_t('cand_more', cand_more))
+    if find is not None and not any(h.tier <= 1 for h in hits):
+        known = set(hitfiles) | set(candidates)
+        near = [(p, t) for p, t in find(name) if p not in known]
+        if near:
+            fz, fzb = [], []
+            lines.append(_t('near'))
+            for p, t in near:
+                lines.append(_t('near_row', t if len(t) <= 120 else t[:120] + '…', os.path.basename(p)[:-3]))
+                candidates.append(p)
     for sc, got, h in fz:
         linked_body = h.body is not None and not ctx.is_index_like(h.body)
         if FUZZY_COMPACT:
@@ -1319,8 +1356,8 @@ def clean_name(name):
     return nfc(name).replace('\r', ' ').replace('\n', ' ')
 
 
-def build(ctx, names, bodies_seen):
-    return [render_name(ctx, clean_name(n), bodies_seen) for n in names]
+def build(ctx, names, bodies_seen, find=None):
+    return [render_name(ctx, clean_name(n), bodies_seen, find) for n in names]
 
 
 def assemble(names, res, lognos, log_line):
@@ -1404,7 +1441,8 @@ def main(argv):
             raise RuntimeError('시험용 실패')
         seen = _read_seen(opts['bodies'])
         ctx = Ctx(opts['nb'], opts['slug'], opts['stack'], opts.get('cache-dir') or None)
-        res = build(ctx, names, seen)
+        cd = opts.get('cache-dir')
+        res = build(ctx, names, seen, finder(opts['slug'], opts['stack'], ctx.nb, os.path.dirname(npath(cd))) if cd else None)
     except Exception as e:  # 기록 전 실패 - nb-grep.sh 가 현행 bash 루프로 대신한다
         sys.stderr.write('nbsearch: 검색 실패(%s: %s)\n' % (type(e).__name__, e))
         return 3

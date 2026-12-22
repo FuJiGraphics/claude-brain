@@ -77,6 +77,19 @@ BASH_ITEMS = 8            # 명령 떠올림이 세션에 쓸 수 있는 항목 
 SUB_CHARS = 3000          # 서브에이전트 하나에 주입할 글자 상한 - 서브는 좁은 일을 짧게 한다(과거 서브 352개 재생: 서브당 평균 899자)
 SUB_BASH = 3              # 서브에이전트 하나의 명령 떠올림 항목 상한
 TREE_SUB_CHARS = 12000    # 한 세션의 서브에이전트 전부를 합친 글자 상한 - Workflow 가 에이전트를 많이 띄워도 비용이 묶인다
+# 순위 떠올림(ranker.py) - 글자가 그대로 맞는 단서가 없을 때 지금 하는 일과 가까운 기억을 고른다. 문턱은 제목과 색인 줄에 맞은 드문 낱말의 idf 합이다
+STEPS = 6                 # 문맥으로 쓰는 최근 도구 단계 수
+NEAR_TOOL = 1             # 도구 사건 하나에 순위로 떠올릴 기억 수
+NEAR_CAP = 5              # 세션 하나(서브에이전트 하나)에서 도구 사건으로 순위 떠올림을 하는 최대 횟수 - 압축되면 다시 센다
+NEAR_PROMPT = 2           # 요청 하나에 떠올릴 기억 수
+NEAR_TOP = 5              # 융합 순위의 이 안에 있는 것만 본다
+# 문턱 (믿음, 제목 믿음) - 2026-12 대화록 재생에서 뽑은 떠올림 1,800건을 관련도 판정한 결과로 정했다(benchmarks/replay/judge.py)
+NEED_TOOL = (12.0, 3.0)
+NEED_PROMPT = (26.0, 9.0)
+# 글자가 그대로 맞은 단서도 지금 단계와 겹치는 드문 낱말이 이만큼은 있어야 건넨다(오류는 앞 단계 셋까지 본다). 문턱 없이는 관련 있는 비율이 수정 50%, 오류 33% 였다
+CUE_NEED = {'bash': 3.0, 'edit': 3.0, 'error': 6.0}
+PROMPT_DEFAULT = True     # 요청 시점 떠올림의 기본값
+TITLE_CHARS = 110         # 떠올린 기억의 결론 한 줄 글자 상한
 SUB_OFF = frozenset(('Explore', 'claude-code-guide', 'statusline-setup'))   # 위치 찾기,안내 전용 에이전트 - 기억이 결과를 바꾸지 않는다
 ORIENT_NOTE = 500         # 깨어남: 프로젝트 요지 글자 상한
 ORIENT_INDEX = 3000       # 깨어남: 프로젝트 INDEX 글자 상한(넘으면 줄 경계에서 자르고 전문 경로를 적는다)
@@ -613,6 +626,88 @@ def gist(line, limit=ITEM_CHARS):
     return clip(s, limit)
 
 
+# ZEditor 와 하네스가 요청에 붙이는 태그와 자동 문구 - 사용자의 말이 아니라서 떠올림의 질의에서 뺀다
+AUTO_TAGS = ('current_tab', 'reply_language', 'target_project', 'system-reminder', 'ide_opened_file', 'ide_selection', 'ide_diagnostics', 'artifact-view-context',
+             'artifact-content-authored-by-others', 'focus', 'workflow', 'workflow_request', 'compact_request', 'local-command-caveat', 'local-command-stdout',
+             'command-name', 'command-message', 'command-args', 'bash-input', 'bash-stdout', 'bash-stderr')
+AUTO_TAG_RE = re.compile(r'<(%s)(?:\s[^<>]*)?/>|<(%s)(?:\s[^<>]*)?>.*?</\2>' % (('|'.join(AUTO_TAGS),) * 2), re.S)
+AUTO_LINE_RE = re.compile(r'(?m)^\[(?:Previous turn stopped|Automatic continue|Current request|Attachments|Pen marks|References|Attached references|Earlier conversation|'
+                          r'Image #\d+|Message from another session|Question from another session|Delegated task)[^\]\n]*\]')
+AUTO_SENT_RE = re.compile(r'The user stopped the previous turn themselves[^\n]*?(?=\[|\n|$)|Tools running at that moment:[^\n]*')
+AUTO_START = ('<task-notification', '[Automatic continue]', '[SYSTEM NOTIFICATION', 'The user asked the summary', 'This session is being continued', '<conversation_summary',
+              '<summary>', 'Another Claude session sent')
+
+
+def clean_prompt(p):
+    """[요청에서 사용자의 말만] 태그와 자동 문구를 뗀다. 자동 알림(작업 완료, 이어 가기, 요약)이면 빈 글"""
+    p = (p or '').strip()
+    if p.startswith(AUTO_START):
+        return ''
+    p = AUTO_SENT_RE.sub(' ', AUTO_LINE_RE.sub(' ', AUTO_TAG_RE.sub(' ', p)))
+    return ' '.join(p.split())[:1500]
+
+
+def step_of(d):
+    """[도구 호출 → 문맥 한 줄] 다루는 파일 끝 세 마디, 설명, 명령, 찾는 말, 새로 쓰는 내용의 앞부분. 기억을 찾거나 여는 명령은 빈 글"""
+    ti = d.get('tool_input') if isinstance(d.get('tool_input'), dict) else {}
+    if (d.get('tool_name') or '').endswith('__tab_call') and isinstance(ti.get('input'), dict):
+        ti = ti['input']
+    p = ti.get('file_path') or ti.get('path') or ti.get('file') or ''
+    out = ['/'.join(p.replace('\\', '/').split('/')[-3:])] if isinstance(p, str) else []
+    cmd = ti.get('command') if isinstance(ti.get('command'), str) else ''
+    if 'recall.sh' in cmd or 'remember.sh' in cmd or '/cortex' in cmd:
+        return ''
+    for k in ('description', 'command', 'query', 'pattern', 'search', 'grep', 'label', 'reason'):
+        if isinstance(ti.get(k), str):
+            out.append(ti[k][:400])
+    for k in ('new_string', 'content', 'code'):
+        if isinstance(ti.get(k), str):
+            out.append(ti[k][:300])
+    for e in (ti.get('edits') or [])[:3] if isinstance(ti.get('edits'), list) else []:
+        if isinstance(e, dict):
+            out.append(str(e.get('replace') or e.get('new_string') or '')[:200])
+    return ' '.join(' '.join(x.split()) for x in out if x)[:700]
+
+
+def open_ranker():
+    """[순위 검색 열기] 색인이 없으면 만든다(기억 1,500개에 1.5초 - 처음 한 번). SQLite FTS5 가 없으면 None - 훅은 순위로 떠올리지 않는다"""
+    try:
+        import ranker
+        r = ranker.Ranker(CX, ACTIVE, ranker.CHECK_SEC, LOG)
+        return r if r.ok else None
+    except Exception:
+        return None
+
+
+def near(sc, st, now, prompt, limit, need, skip):
+    """[순위 떠올림] 최근 단계와 요청으로 순위를 매기고, 믿을 만한 것만 돌려준다 [(기억, 키워드, 맞은 낱말들, 믿음)]
+    - 믿음은 지금 한 일(now)의 드문 낱말이 그 기억의 제목과 색인 줄에 얼마나 있나다. 문턱을 못 넘으면 아무것도 건네지 않는다
+    """
+    r = open_ranker()
+    if r is None or not now:
+        return []
+    import ranker
+    lay = ranker.layers_of(sc[1], sc[2])
+    top = [x for x, _ in r.rank(lay, st.get('steps') or [], now, prompt, st.get('opened') or [], skip=skip, limit=NEAR_TOP)]
+    conf = r.confidence(now, top)
+    out = []
+    for x in sorted((x for x in top if x in conf), key=lambda x: -conf[x][0]):
+        if conf[x][0] >= need[0] and conf[x][1] >= need[1] and conf[x][2]:
+            out.append((x, keyword(x), conf[x][2][:3], [round(v, 1) for v in conf[x][:2]] + [top.index(x)]))
+    return out[:limit]
+
+
+def trusted(kind, items, step, steps):
+    """[단서로 찾은 기억 거르기] 단서 글자만 같고 하는 일이 다른 기억을 뺀다. 순위 검색을 못 쓰면 그대로 둔다"""
+    need = CUE_NEED.get(kind)
+    r = open_ranker() if need and items and step else None
+    if r is None:
+        return items
+    q = ' '.join(steps[-3:] + [step]) if kind == 'error' else step
+    conf = r.confidence(q, [x[0] for x in items])
+    return [x for x in items if x[0] in conf and conf[x[0]][0] >= need]
+
+
 def recall(slug, stack, kind, text, seen, path=None, root=None, new=None, old=None):
     """[떠올림 한 번]
     - 반환: (항목 [(기억 상대 경로, 키워드, 단서)], 쓴 단서)
@@ -696,14 +791,48 @@ def remember_cmd():
     return 'bash ' + shlex.quote(plat.norm(os.path.join(HERE, 'remember.sh')))
 
 
-def render(items, root=None):
-    """[떠올림 한 줄] 내용 대신 키워드만 건넨다(항목당 약 50자) - 펼칠지는 세션이 정한다. root 는 작업 폴더와 다른 프로젝트의 기억일 때 그 루트"""
-    kws = ', '.join('`%s`' % kw for _, kw, _ in items)
-    cues = []
-    for _, _, c in items:
-        if c not in cues:
-            cues.append(c)
-    return L.t('recall') % (kws, ', '.join('`%s`' % c for c in cues[:4]), recall_cmd() + (' --root ' + shlex.quote(root) if root else ''))
+def title(rel):
+    """[기억의 결론 한 줄과 날짜] 본문 첫 제목 줄. 해마가 결론 문장으로 쓴다"""
+    try:
+        with open(os.path.join(CX, rel), encoding='utf-8', errors='replace') as f:
+            head = f.read(2000)
+    except OSError:
+        head = ''
+    t = next((x[2:].strip() for x in head.split('\n')[:8] if x.startswith('# ')), '') or keyword(rel).replace('-', ' ')
+    m = DATE_TAIL_RE.search(os.path.splitext(rel)[0]) or re.search(r'\b20\d\d-\d\d-\d\d\b', head)
+    day = m.group(0).lstrip('-') if m else ''
+    return clip(t.replace('`', ''), TITLE_CHARS), '' if day and day in t[:TITLE_CHARS] else day
+
+
+def stale():
+    """[인용한 파일이 절반 넘게 사라진 기억] 밤 정리(check.py --anchors)가 남긴 목록"""
+    try:
+        with open(os.path.join(CX, '.hippocampus', 'stale.json'), encoding='utf-8') as f:
+            return json.load(f).get('memories') or {}
+    except (IOError, OSError, ValueError):
+        return {}
+
+
+def render(items, root=None, by='cue'):
+    """[떠올림 글] 기억마다 결론 한 줄과 키워드, 날짜. 펼치는 명령은 세션 시작 안내에 있어 되풀이하지 않는다
+    - by: cue = 단서가 그대로 맞은 기억, near = 지금 작업과 가까운 기억(순위)
+    - root: 작업 폴더와 다른 프로젝트의 기억이면 그 루트 - 펼치는 명령을 함께 적는다
+    """
+    old = stale()
+    if by == 'cue':
+        cues = []
+        for _, _, c in items:
+            if c not in cues:
+                cues.append(c)
+        out = [L.t('recall') % ', '.join('`%s`' % c for c in cues[:4])]
+    else:
+        out = [L.t('recall_near')]
+    for rel, kw, _ in items:
+        t, day = title(rel)
+        out.append('- %s (%s)' % (t, ', '.join(x for x in ('`%s`' % kw, day, L.t('recall_stale') if rel in old else '') if x)))
+    if root:
+        out.append(L.t('recall_open') % (recall_cmd() + ' --root ' + shlex.quote(root)))
+    return '\n'.join(out)
 
 
 # ---------------------------------------------------------------- 깨어남
@@ -1281,7 +1410,8 @@ def hook():
         if src == 'compact':
             st = load_state(sp)
             st['seen'] = []
-            st['chars'] = 0
+            st['opened'] = []
+            st['chars'] = st['near'] = 0
             st['bash'] = 0
             st.pop('oriented', None)
             save_state(sp, st)
@@ -1312,15 +1442,26 @@ def hook():
     if ev == 'UserPromptSubmit':
         if agent:
             return 0
-        # 요청 글로는 떠올리지 않는다 - 이 요청에 무엇이 필요한지는 세션이 판단한다(글자 일치로 흉내 내면 정밀도가 낮았다, 머리 주석 근거)
         sc = scope(d.get('cwd') or '')
-        pc = persona_of(sc[1]) if sc is not None else None
+        if sc is None:
+            return 0
+        pc = persona_of(sc[1])
+        st = load_state(sp)
         if pc:
-            st = load_state(sp)
             st['pt'] = {}   # 요청마다 관문 상태(수정한 파일, 검증 여부, 이미 물었는지)를 새로 센다
-            save_state(sp, st)
-            if pc['turn']:
-                emit(ev, pc['turn'])
+        said = clean_prompt(d.get('prompt'))
+        out = [pc['turn']] if pc and pc['turn'] else []
+        if said:
+            st['prompt'] = said[:800]
+            if prompt_recall() and len(said) >= 8 and room(st, ''):
+                got = near(sc, st, said, '', NEAR_PROMPT, NEED_PROMPT, set(st.get('seen') or []) | set(st.get('opened') or []))
+                if got:
+                    text = render([x[:3] for x in got], None, 'near')
+                    note(st, 'prompt', got, text, sid, t0)
+                    out.append(text)
+        save_state(sp, st)
+        if out:
+            emit(ev, '\n'.join(out))
         return 0
     if ev == 'SubagentStart':
         row = scope(d.get('cwd') or '', full=True)
@@ -1343,18 +1484,17 @@ def hook():
     if kind is None:
         return 0
     if kind == 'bash':
-        for rel in cortex_opens(text):
-            log({'t': int(t0), 'sid': sid, 'ev': 'open', 'body': rel})
-        if 'recall.sh' in text:
-            # 세션이 기억을 직접 펼쳤다 - 열람으로 세고(적중률), 그 명령으로는 더 떠올리지 않는다
-            for rel in recall_opens(text, d.get('cwd') or ''):
-                log({'t': int(t0), 'sid': sid, 'ev': 'open', 'body': rel})
+        ops = cortex_opens(text)
+        # recall.sh 는 세션이 기억을 직접 펼친 것이다 - 열람으로 세고(적중률), 그 명령으로는 더 떠올리지 않는다
+        ops += [x for x in recall_opens(text, d.get('cwd') or '') if x not in ops] if 'recall.sh' in text else []
+        opened(sp, sid, ops, t0)
+        if ops or 'recall.sh' in text:
             return 0
     if kind in ('read', 'edit') and path:
         rp = os.path.realpath(path)
         if under(os.path.realpath(CX), rp) or under(CX, path):
             if kind == 'read':
-                log({'t': int(t0), 'sid': sid, 'ev': 'open', 'body': os.path.relpath(rp, os.path.realpath(CX))})
+                opened(sp, sid, [os.path.relpath(rp, os.path.realpath(CX))], t0)
             return 0
         # 임시 폴더라도 등록된 프로젝트 안의 파일이면 단서로 쓴다(프로젝트를 /tmp 아래에 둔 경우 - 2026-09-30 구현 시험에서 떠올림이 0 이 된 원인)
         if ((path.startswith(TMP_PREFIX) or (plat.WIN and under(_wintmp(), path))) and scope(path) is None) or under(BRAIN, path):
@@ -1367,34 +1507,82 @@ def hook():
         return 0
     root, slug, stack = sc
     st = load_state(sp)
-    seen = st.get('seen') or []
-    cap_chars, cap_bash = (SUB_CHARS, SUB_BASH) if agent else (SESSION_CHARS, BASH_ITEMS)
-    if len(seen) >= SESSION_CAP or st.get('chars', 0) >= cap_chars:
-        return 0
-    if kind == 'bash' and st.get('bash', 0) >= cap_bash:
-        return 0
-    if agent:
-        tree = load_state(state_file(sid, ''))
-        if tree.get('sub_chars', 0) >= TREE_SUB_CHARS:
-            return 0
-    items, cues = recall(slug, stack, kind, text, set(seen), path, root, new, old)
-    if not items:
-        return 0
+    seen = set(st.get('seen') or []) | set(st.get('opened') or [])
+    tree = load_state(state_file(sid, '')) if agent else None
+    step = step_of(d) if ev == 'PreToolUse' or kind == 'read' else ''
     here = scope(cwd0)
-    out = render(items, None if here and here[1] == slug else root)
-    st['seen'] = seen + [rel for rel, _, _ in items]
-    st['chars'] = st.get('chars', 0) + len(out)
-    if kind == 'bash':
-        st['bash'] = st.get('bash', 0) + len(items)
-    save_state(sp, st)
-    if agent:
-        tree = load_state(state_file(sid, ''))
+    far = None if here and here[1] == slug else root
+    out = ''
+    if room(st, agent, kind, tree):
+        items, cues = recall(slug, stack, kind, text, seen, path, root, new, old)
+        items = trusted(kind, items, step or step_of(d), st.get('steps') or [])
+        if items:
+            out = render(items, far)
+            note(st, kind, [(rel, kw, [c], None) for rel, kw, c in items], out, sid, t0, cues)
+        elif step and st.get('near', 0) < NEAR_CAP:
+            # 글자가 그대로 맞는 단서가 없다 - 지금 하는 일과 가까운 기억을 순위로 찾는다
+            got = near(sc, st, step, st.get('prompt') or '', NEAR_TOOL, NEED_TOOL, seen)
+            if got:
+                out = render([x[:3] for x in got], far, 'near')
+                note(st, 'near', got, out, sid, t0)
+                st['near'] = st.get('near', 0) + 1
+    if step:
+        st['steps'] = ((st.get('steps') or []) + [step])[-STEPS:]
+    if out and agent:
         tree['sub_chars'] = tree.get('sub_chars', 0) + len(out)
         save_state(state_file(sid, ''), tree)
-    log({'t': int(t0), 'sid': sid, 'ev': kind, 'cues': cues[:8], 'shown': [rel for rel, _, _ in items], 'chars': len(out),
-         'ms': int((time.time() - t0) * 1000)})
-    emit(ev, out)
+    if step or out:
+        save_state(sp, st)
+    if out:
+        emit(ev, out)
     return 0
+
+
+def room(st, agent, kind='', tree=None):
+    """[더 떠올릴 여유] 세션(서브에이전트는 하나와 전체)의 항목 수, 글자 수, 명령 떠올림 상한"""
+    cap_chars, cap_bash = (SUB_CHARS, SUB_BASH) if agent else (SESSION_CHARS, BASH_ITEMS)
+    if len(st.get('seen') or []) >= SESSION_CAP or st.get('chars', 0) >= cap_chars:
+        return False
+    if kind == 'bash' and st.get('bash', 0) >= cap_bash:
+        return False
+    return not (agent and (tree or {}).get('sub_chars', 0) >= TREE_SUB_CHARS)
+
+
+def note(st, kind, got, text, sid, t0, cues=None):
+    """[떠올림을 상태와 기록에 남기기] got: [(기억, 키워드, 맞은 낱말들, 믿음)]"""
+    st['seen'] = (st.get('seen') or []) + [x[0] for x in got]
+    st['chars'] = st.get('chars', 0) + len(text)
+    if kind == 'bash':
+        st['bash'] = st.get('bash', 0) + len(got)
+    st['last'] = got[0][0]
+    rec = {'t': int(t0), 'sid': sid, 'ev': kind, 'cues': (cues or [c for x in got for c in x[2]])[:8], 'shown': [x[0] for x in got], 'chars': len(text)}
+    if got[0][3]:
+        rec['conf'] = [x[3] for x in got]
+    rec['ms'] = int((time.time() - t0) * 1000)
+    log(rec)
+
+
+def opened(sp, sid, rels, t0):
+    """[세션이 연 기억] 기록에 남기고 상태에도 둔다 - 이미 읽은 기억은 다시 떠올리지 않고, 함께 열리던 기억을 찾는 실마리가 된다"""
+    if not rels:
+        return
+    for rel in rels:
+        log({'t': int(t0), 'sid': sid, 'ev': 'open', 'body': rel})
+    st = load_state(sp)
+    st['opened'] = ([x for x in st.get('opened') or [] if x not in rels] + rels)[-40:]
+    save_state(sp, st)
+
+
+def prompt_recall():
+    """[요청 시점 떠올림이 켜져 있나] .active/config 의 prompt_recall= (config.sh prompt on|off), 없으면 기본값"""
+    try:
+        with open(os.path.join(BRAIN, '.active', 'config'), encoding='utf-8', errors='replace') as f:
+            for line in f:
+                if line.startswith('prompt_recall='):
+                    return line.strip()[14:] != '0'
+    except (OSError, ValueError):
+        pass
+    return PROMPT_DEFAULT
 
 
 def rest(d, force):
@@ -1440,7 +1628,12 @@ def probe(argv):
         items, cues = recall(row[1], row[2], kind, text, set(), text if kind in ('read', 'edit') else None, row[0],
                              text if kind == 'edit' else None)
         print('단서:', cues)
-        print(render(items) if items else '(떠오른 기억 없음)')
+        if not items:
+            got = near(row[:3], {}, text, '', NEAR_PROMPT, NEED_TOOL, set())
+            print('순위:', [(x[1], x[2], x[3]) for x in got])
+            print(render([x[:3] for x in got], None, 'near') if got else '(떠오른 기억 없음)')
+        else:
+            print(render(items))
     print('%.0f ms' % ((time.time() - t0) * 1000))
     return 0
 

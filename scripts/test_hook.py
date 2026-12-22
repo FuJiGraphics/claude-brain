@@ -59,10 +59,18 @@ def main():
         cases = [
             ('세션 시작: 지도와 recall.sh, remember.sh --mark 안내', {'hook_event_name': 'SessionStart', 'source': 'startup'},
              lambda o: 'recall.sh' in o and '--mark' in o),
-            ('요청 글로는 떠올리지 않는다', {'hook_event_name': 'UserPromptSubmit', 'prompt': 'PaymentGateway 재시도 고쳐 줘'}, lambda o: o == ''),
-            ('파일 열람: 키워드와 펼치기 명령', {'hook_event_name': 'PostToolUse', 'tool_name': 'Read',
+            ('짧은 대답에는 떠올리지 않는다', {'hook_event_name': 'UserPromptSubmit', 'prompt': 'ㅇㅇ 진행해'}, lambda o: o == ''),
+            ('자동 알림에는 떠올리지 않는다', {'hook_event_name': 'UserPromptSubmit', 'session_id': 'p0',
+                                              'prompt': '<task-notification><result>PaymentGateway retry charge</result></task-notification>'}, lambda o: o == ''),
+            ('요청이 기억의 결론과 뚜렷이 겹치면 떠올린다', {'hook_event_name': 'UserPromptSubmit', 'session_id': 'p2',
+                                                  'prompt': '<reply_language>ko</reply_language>\nPaymentGateway 재시도가 결제를 두 번 하는 문제가 다시 나왔어, 원인 찾아 줘'},
+             lambda o: 'PaymentGateway 재시도가 결제를 두 번 한다' in o and '가까운 기억' in o),
+            ('같은 기억을 두 번 떠올리지 않는다', {'hook_event_name': 'UserPromptSubmit', 'session_id': 'p2',
+                                          'prompt': 'PaymentGateway 재시도가 결제를 두 번 하는 문제가 다시 나왔어, 원인 찾아 줘'}, lambda o: o == ''),
+            ('무관한 요청에는 떠올리지 않는다', {'hook_event_name': 'UserPromptSubmit', 'session_id': 'p1', 'prompt': '점심 메뉴 추천 좀 해 줄 수 있을까'}, lambda o: o == ''),
+            ('파일 열람: 결론 한 줄과 키워드, 날짜', {'hook_event_name': 'PostToolUse', 'tool_name': 'Read',
                                         'tool_input': {'file_path': os.path.join(ws, 'src', 'PaymentGateway.py')}},
-             lambda o: '`payment-gateway-retry-doubles-charge`' in o and 'recall.sh' in o),
+             lambda o: 'PaymentGateway 재시도가 결제를 두 번 한다 (`payment-gateway-retry-doubles-charge`, 2026-10-01)' in o and 'recall.sh' not in o),
             ('종료 코드 0 에러 출력: 오류 코드로 떠올림', {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
                                               'tool_input': {'command': 'pnpm type-check | tail'},
                                               'tool_response': {'stdout': "src/type-check.ts(12,27): error TS2307: Cannot find module '../gen/ts-lib.ts'",
@@ -122,6 +130,22 @@ def main():
             good = bool(hook(dict(read_ev, session_id='c%d' % n))) == want
             bad += not good
             print('%s %s' % ('ok ' if good else 'BAD', name))
+        ask = {'hook_event_name': 'UserPromptSubmit', 'prompt': 'PaymentGateway 재시도가 결제를 두 번 하는 문제가 다시 나왔어, 원인 찾아 줘'}
+        open(conf, 'w', encoding='utf-8').write('enabled=1\nprompt_recall=0\n')
+        good = hook(dict(ask, session_id='c4')) == ''
+        open(conf, 'w', encoding='utf-8').write('enabled=1\n')
+        good = good and hook(dict(ask, session_id='c5')) != ''
+        bad += not good
+        print('%s 요청 시점 떠올림만 끌 수 있다' % ('ok ' if good else 'BAD'))
+        os.makedirs(os.path.join(cx, '.hippocampus'), exist_ok=True)
+        json.dump({'memories': {'projects/proj/lessons/%s.md' % lessons[0][0]: ['Gone.cs']}}, open(os.path.join(cx, '.hippocampus', 'stale.json'), 'w', encoding='utf-8'))
+        good = '낡음 가능' in hook(dict(read_ev, session_id='c6'))
+        bad += not good
+        print('%s 인용한 파일이 사라진 기억에는 표시를 붙인다' % ('ok ' if good else 'BAD'))
+        items = [('projects/proj/lessons/%s.md' % lessons[0][0], 'k', 'c')]
+        good = T.trusted('edit', items, 'src/PaymentGateway.py 결제 재시도', []) == items and T.trusted('edit', items, 'src/Other.py 메뉴 글꼴', []) == []
+        bad += not good
+        print('%s 단서 글자만 같고 하는 일이 다르면 건네지 않는다' % ('ok ' if good else 'BAD'))
         # 훅 매처: 걸려야 할 도구와 걸리면 안 되는 도구
         import re
         fire = lambda ev, tool: any(e == ev and (m is None or re.search(m if m.startswith('^') else '^(?:%s)$' % m, tool)) for e, m in T.HOOKS if m != '*')   # noqa: E731

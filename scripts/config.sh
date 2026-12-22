@@ -1,6 +1,7 @@
 #!/bin/bash
 # brain 설정 - 켜기,끄기와 해마(hippocampus) 모델,effort. 값은 <brain>/.active/config 에 한 줄씩 남는다(기기 로컬, 저장소에 안 올라간다).
-# 사용법: config.sh [show] | on | off | preset <default|eco|quality> | model <sonnet|opus|haiku> | effort <low|medium|high|xhigh|max|auto> | lang <ko|en|ja|zh>
+# 사용법: config.sh [show] | on | off | preset <default|eco|quality> | model <sonnet|opus|haiku> | effort <low|medium|high|xhigh|max|auto> | lang <ko|en|ja|zh> | prompt <on|off>
+#   prompt  = 요청을 보낼 때의 떠올림(관련이 뚜렷한 기억만 최대 2건). 끄면 도구를 쓸 때만 떠올린다
 #   default = Sonnet 5.5, effort medium (2026-09-30 실측: high 대비 턴 절반, 격리 시험 3건 품질 차이 없음)
 #   eco     = Sonnet 5.5, effort low    (사용량 최소 - 품질은 재지 않았다)
 #   quality = Opus 5.5, effort high
@@ -32,7 +33,7 @@ name_of() {
     *) echo "$1" ;;
   esac
 }
-USAGE="[show] | on | off | mute <slug> | unmute <slug> | preset <default|eco|quality> | model <sonnet|opus|haiku> | effort <low|medium|high|xhigh|max|auto> | lang <ko|en|ja|zh>"
+USAGE="[show] | on | off | mute <slug> | unmute <slug> | preset <default|eco|quality> | model <sonnet|opus|haiku> | effort <low|medium|high|xhigh|max|auto> | lang <ko|en|ja|zh> | prompt <on|off>"
 nw_i18n cfg
 show() {
   local on m e
@@ -40,6 +41,7 @@ show() {
   if [ "${on:-1}" = 0 ]; then nw_say cfg_off; else nw_say cfg_on; fi
   nw_say cfg_hippo "$(name_of "${m:-claude-sonnet-5-5}")" "${e:-medium}"
   nw_say cfg_lang "$M_native"
+  if [ "$(get prompt_recall)" = 0 ]; then nw_say cfg_prompt_off; fi
 }
 stop_daemon() {
   local C="$BRAIN/cortex/.hippocampus"
@@ -83,6 +85,13 @@ case "${1:-show}" in
     CD="$(cat "$BRAIN/.active/commands-dir" 2>/dev/null)"
     [ -n "$CD" ] && nw_py "$BRAIN/scripts/cli_i18n.py" commands "$(nw_tool_path "$BRAIN/commands")" "$CD" "$(nw_tool_path "$BRAIN")" refresh >/dev/null 2>&1
     nw_i18n cfg   # 새 언어로 다시 읽는다
+    show ;;
+  prompt)
+    case "${2:-}" in
+      on) put prompt_recall 1 ;;
+      off) put prompt_recall 0 ;;
+      *) nw_say cfg_usage "prompt <on|off>"; exit 2 ;;
+    esac
     show ;;
   *) nw_say cfg_usage "$USAGE"; exit 2 ;;
 esac
