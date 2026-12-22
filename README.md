@@ -35,8 +35,8 @@ After installing, open Claude Code in the project you are working on and type `/
 **You stop repeating yourself.** For example, right as Claude is about to edit your payment code, brain hands it something it verified before:
 
 ```
-[memory] What I remember about `PaymentClient` (facts verified in the past - the current code may differ).
-- Payment retries reuse the idempotency key - creating a new one causes double charges (projects/shop/lessons/payment-retry-reuses-key.md)
+[memory] Memories matching `PaymentClient`:
+- Payment retries reuse the idempotency key - creating a new one causes double charges (`payment-retry-reuses-key`, 2026-10-01)
 ```
 
 At the start of a session it lays out the project's memory map (its index) once. While you work, it hands over only the one or two memories that match the moment, and adds nothing when nothing matches. That is quite different from loading a long document into every session.
@@ -128,6 +128,18 @@ Type `/claude-brain-app` and a small phone-shaped window opens. It runs as a Chr
 
 The app never edits memory files itself. Feeding, feedback and tidy-up requests all go into the hippocampus's job queue, so the hippocampus is always the only one that changes memory files.
 
+### The memory panel inside a session
+
+You can see brain and switch it on or off without leaving your Claude Code session. After installing, new sessions show one line above the prompt. The terminal and the Code tab of the Claude desktop app use the same view.
+
+```
+Memory on - shop 128 memories - just now: Payment retries reuse the idempotency key        [ Turn off ] [ Panel ]
+```
+
+- **Turn off, Turn on**: takes effect at once. In a project you put to rest, [Turn on] wakes only that project.
+- **Panel**: separate switches for everywhere, this project and recall at prompt time. Click a memory recalled in this session to read it, search memories, and see the hippocampus, the last nightly tidy-up and 7 days of usage. `/brain-panel` opens it too.
+- It needs a Claude Code version that supports plugin interfaces (checked on 2.1.354). On other versions the installer skips it and everything else works as usual. To leave it out, run `install.sh --no-panel`.
+
 ### Persona: how Claude works in this project
 
 You can choose how Claude works in each project. Pick a breed (squirrel: fast, owl: plans and checks, cat: asks and suggests, turtle: slow but precise), or wire traits to situations yourself.
@@ -163,7 +175,7 @@ Most of them are handled by the hook directly and use no tokens. Output follows 
 
 ## Cost and privacy
 
-- Recall makes no extra API calls. It does add context, though: the project's memory map at session start (about 6,000 characters at most) and the keywords of memories recalled while you work (capped at 9,000 characters per session). Replaying 80 of the author's transcripts, the session-start map averaged about 2,500 characters and the keywords about 1,000 characters per session (2026-10-28; about 2,700 before the switch to keywords). Each hook call takes about 25 ms.
+- Recall makes no extra API calls. It does add context, though: the project's memory map at session start (about 6,000 characters at most) and a one-line conclusion for each memory recalled while you work (capped at 9,000 characters per session). Replaying 258 of the author's transcripts, the session-start map averaged about 3,700 characters and the recalls about 2,900 characters per session (2026-12-22). A hook call takes 55 ms at the median and under 92 ms in 95% of cases.
 - The hippocampus uses your Claude usage. It runs `claude -p` once per job (Sonnet 5.5 at medium effort by default). On the demo memory store we measured $0.06 to $0.13 per recording job and $0.05 to $0.11 per tidy-up job, at API prices. Real projects with more memories cost a bit more. To spend less, try `/claude-brain-config eco`.
 - The app's AI features (bubbles, plain-word explanations, asking) call Claude Haiku at about $0.002 to $0.004 per call. Explanations are cached.
 - You can check what was spent at any time in `/claude-brain-status` or in the app's "Usage" card. On a Pro or Max plan this is a measure of how much was used, not what you are billed.
@@ -184,6 +196,7 @@ On Windows, run the same two lines in Git Bash (the shell Claude Code uses). Run
 3. Adds one line to `~/.claude/CLAUDE.md` explaining what `[memory]` messages are. In our tests, without it Claude treated memories as text of unknown origin and ignored them.
 4. Schedules the nightly tidy-up for 04:30 (launchd on macOS, Task Scheduler on Windows). On Linux, add `scripts/sleep.sh` to cron yourself.
 5. Creates the `/claude-brain-*` commands and picks a language from your OS.
+6. Registers this repository as a plugin marketplace and installs the memory panel (`brain-panel`) at user scope.
 
 ### Registering projects
 
@@ -220,7 +233,7 @@ From then on, `/claude-brain-update` is all you need.
 
 **Isn't `CLAUDE.md` enough?** For the handful of rules every session needs, `CLAUDE.md` is the best place. But it is loaded whole every time, written by hand, and never tidies itself. brain takes care of the hundreds of small pitfalls and decisions that are hard to fit into `CLAUDE.md`, and brings out only what matches the file or error at hand.
 
-**Should I keep Claude Code's auto memory on?** We recommend turning it off by adding `"autoMemoryEnabled": false` to `~/.claude/settings.json`. Auto memory has nothing that corrects wrong notes and is loaded in every session, so stale notes can clash with brain's newer memories.
+**Should I keep Claude Code's auto memory on?** We recommend turning it off by adding `"autoMemoryEnabled": false` to `~/.claude/settings.json`. Auto memory has nothing that corrects wrong notes and is loaded in every session, so stale notes can clash with brain's newer memories. To bring over the notes you already have, run `python3 ~/.claude/skills/brain/scripts/import_memory.py`: the hippocampus filters out duplicates and outdated notes, and the original files stay as they are.
 
 **What if a memory is wrong?** Open it in the app, tap "It changed", write how things are now, and send it from the mailbox. The hippocampus checks and fixes it. Every memory carries the date it was verified, and when it disagrees with the current code, the current code always wins.
 
@@ -272,7 +285,7 @@ The hooks run on SessionStart, UserPromptSubmit, PreToolUse (Edit, Write, MultiE
 | Hook event | Clues |
 |---|---|
 | SessionStart | Project gist, the project's `INDEX.md` (capped at 3,000 chars), the stack and shared indexes (2,000 and 1,200 chars), procedure-card lines |
-| UserPromptSubmit | Nothing is recalled. The session judges what a request needs and searches with `recall.sh` (only `/claude-brain-*` commands are handled here) |
+| UserPromptSubmit | At most 2 memories, and only when rare words in the request clearly overlap a memory's title and index line. Turn it off with `config.sh prompt off` (`/claude-brain-*` commands are handled here too) |
 | PostToolUse (Read, Bash) | Name of the file opened, errors in the output of a command that exited with 0 |
 | PreToolUse (Edit, Write, MultiEdit, NotebookEdit) | Name of the file being edited, API names new in the edit |
 | PreToolUse (Bash) | Files the command reads or writes, API names in code inside the command |
@@ -280,9 +293,11 @@ The hooks run on SessionStart, UserPromptSubmit, PreToolUse (Edit, Write, MultiE
 | SubagentStart | The working folder's project and a line on what `[memory]` means |
 | Stop, PreCompact, SessionEnd | No recall; starts a replay if the new stretch of conversation stands out |
 
-- When nothing matches, nothing is printed. Only memory keywords (file names) are passed, not their contents (about 50 characters each); the session decides whether to expand one with `recall.sh <keyword>`. At most 1 or 2 memories at a time (1 for Bash), and 40 memories or 9,000 characters per session (the session-start map is counted separately).
+- When nothing matches, nothing is printed. Each memory arrives as a one-line conclusion with its keyword (file name) and date (about 150 characters); the session opens the evidence and full text with `recall.sh <keyword>`. At most 1 or 2 memories at a time (1 for Bash), and 40 memories or 9,000 characters per session (the session-start map is counted separately).
+- When no clue matches word for word, ranked search (`ranker.py`) takes the last 6 tool steps and the request as context and picks the single closest memory. It fuses (RRF) field-weighted BM25 over title, index line and body with usage history and memories opened together, and passes nothing when the match is not convincing. At most 5 times per session. The index is one SQLite FTS5 file; no outside service is involved.
+- A memory whose cited code files are more than half gone is marked `may be outdated`.
 - A clue that matches 4 or more different memories is treated as too common; only memories with that clue in their file name are kept.
-- We replayed 431 past sessions and had Sonnet judge 371 recalls. brain recalls only where the share judged "distracting" was low: file reads (0 to 3%), right before edits (8 to 20%) and files touched by commands (about 10%). It does not use request text (64%), "it doesn't work" conclusions (75%) or CLI names inside commands (64%) as clues.
+- The thresholds come from replaying transcripts. Haiku judged 455 recalls that were not used to set them, and the share relevant to the work at hand was 78% for ranked recall, 78% for commands, 70% for file reads, 61% for edits, 52% for errors and 87% for requests (2026-12-22, `benchmarks/replay`). "It doesn't work" conclusions and CLI names inside commands are not used as clues because they were rarely relevant.
 </details>
 
 <details><summary><b>Recording, sleep and forgetting</b></summary>
@@ -297,7 +312,7 @@ Salience: user correction 3, decision wording 3, request to remember 5, permissi
 
 A session can mark anything worth remembering from what it went through with `remember.sh --mark "<text>"` (the session-start legend mentions it). Marks live in the transcript, so they move with the replay position, and a segment with a mark is handed to the hippocampus regardless of its score. For every failed command (including failures hidden by `| tail`), the replay digest attaches cues pulled from the error (error codes, quoted names, files) and notes when the same command later finished without an error. With these the hippocampus writes findings and pitfalls in short fields (symptom, cause, fix, anchor, evidence) and puts the symptoms a later session will see into the index line.
 
-Each night, sleep runs these steps in order: usage and failed-search counts, forgetting, replaying leftover stretches (up to 4) and registering one active unregistered project, failed-search learning, tidying the 3 slices left longest, and a check. To change the defaults, create `scripts/sleep.conf` with lines such as `FORGET_DAYS=60`.
+Each night, sleep runs these steps in order: usage and failed-search counts, forgetting, replaying leftover stretches (up to 4) and registering one active unregistered project, failed-search learning, tidying 3 slices (longest untouched first, with one place going to the slice with the most memories whose cited code files are gone), and a check. To change the defaults, create `scripts/sleep.conf` with lines such as `FORGET_DAYS=60`.
 
 45 days after a memory was last used (120 days for decisions, pitfalls and incidents), its index line moves to `dormant.md`. The body stays and can still be found by search; if it is used again, it returns to its index. Memories the hippocampus lets go while tidying move to `_archive/` and can be brought back from the app's archive. Nothing is ever hard-deleted.
 </details>
@@ -331,8 +346,9 @@ Each night, sleep runs these steps in order: usage and failed-search counts, for
 brain/
 ├── SKILL.md, commands/        # control panel, /claude-brain-* command templates
 ├── agents/hippocampus.md      # hippocampus guide
-├── scripts/                   # thalamus.py (hook), nbsearch.py (search), hippocampus-*.sh, sleep.sh, install.sh,
+├── scripts/                   # thalamus.py (hook), ranker.py, nbsearch.py (search), hippocampus-*.sh, sleep.sh, install.sh,
 │                              # update.py, backup.py, register.py, persona.py, lang.py, cli_i18n.py, plat.py …
+├── mods/brain-panel/          # memory panel inside a session (Claude Code plugin, backed by scripts/panel.py)
 ├── editor/                    # the brain app (server.py + web/)
 ├── seed/cortex/               # memory store skeleton used on first install
 ├── promo/                     # promo video and screenshot tools (a made-up demo brain)

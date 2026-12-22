@@ -6,6 +6,7 @@ replay_eval.py rank 가 부른다. 사용 이력과 함께 열린 기억은 그 
 기억을 찾거나 여는 명령(recall.sh, cortex 경로)은 문맥에 넣지 않는다 - 답이 질의에 섞이지 않게.
 """
 import collections
+import json
 import multiprocessing as mp
 import os
 import shutil
@@ -82,6 +83,9 @@ def run(fs, A, mod):
     R = mod
     with mp.get_context('fork').Pool(A['jobs']) as p:
         cs = [c for r in p.map(cases_one, fs, chunksize=2) for c in r]
+    if A.get('dump'):   # 사례를 파일로 - 다른 검색 방식(임베딩 등)을 같은 사례로 비교할 때 쓴다. 대화 내용이 들어 있어 .active/bench 아래에만 둔다
+        with open(A['dump'], 'w', encoding='utf-8') as f:
+            json.dump(cs, f, ensure_ascii=False)
     T, _ = R.load()
     import ranker as rk
     tmp = tempfile.mkdtemp(prefix='brain-rank-')

@@ -10,7 +10,7 @@ n-worker 는 오케스트레이션(인터뷰, 플랜, 생산, 검증, 보고)만
 |---|---|---|---|
 | 노트북 (notebook/) | cortex (기억 저장소) | 대뇌 피질: 굳어진 장기 기억 | `<brain>/cortex/` (registry.md, common/, stacks/, projects/) |
 | curator | hippocampus | 해마: 새 기억 형성, 되짚어 피질로 옮기며 정리 | `agents/hippocampus.md`, `scripts/hippocampus-{daemon,enqueue,ctl}.sh`, 큐 `cortex/.hippocampus/{queue,processing,done,logs}` |
-| (없음) nb-gate 대신 | thalamus | 시상: 감각을 걸러 의식으로 올리고, 깨어남 조절 | `scripts/thalamus.py` (훅) |
+| (없음) nb-gate 대신 | thalamus | 시상: 감각을 걸러 의식으로 올리고, 깨어남 조절 | `scripts/thalamus.py` (훅), 순위 검색 `scripts/ranker.py` |
 | nb-grep.sh | recall.sh | 의식적 떠올리기(사용자 /brain 과 hippocampus 가 씀. 세션은 모른다) | `scripts/recall.sh` + 엔진 `scripts/nbsearch.py` |
 | nb-sleep.sh | sleep.sh | 잠: 하루를 되짚어 공고화, 망각 | `scripts/sleep.sh`, `sleep-stats.py`, `forget.py`, `replay.py`, `slices.py`, `check.py` |
 
@@ -20,9 +20,14 @@ n-worker 는 오케스트레이션(인터뷰, 플랜, 생산, 검증, 보고)만
 
 - **thalamus (훅, 모든 세션, registry 프로젝트 안에서만)**:
   - SessionStart: 프로젝트 요지(registry 비고) + 프로젝트 INDEX(2,500자 상한) + 절차 기억(단계 카드) 줄. 머리에 "[기억] 으로 시작하는 메시지는 이 프로젝트에 대한 장기 기억" 한 줄. compact 면 떠올린 목록도 비운다.
-  - UserPromptSubmit: 요청 글로는 떠올리지 않는다(`/claude-brain-*` 제어 명령만 처리). 이 요청에 무엇이 필요한지, 얼마나 애써 찾을지는 세션이 판단하고 recall.sh 로 찾는다 - 글자 일치로 흉내 낸 요청 떠올림은 정밀도가 낮아 걷어 냈다(2026-10-28 재생).
-  - PreToolUse(Edit/Write/Bash), PostToolUse(Read, Bash), PostToolUseFailure(Bash): 지금 다루는 파일 이름, 새로 부르는 API, 명령이 다루는 파일, 언어별 에러(종료 코드 0 인 명령의 출력도 에러 형식에 맞으면)로 인덱스 줄을 찾아 기억의 키워드를 `[기억]` 으로 건넨다. 항목 1~2개, 항목당 약 50자.
-  - 세션에 보이는 것은 **기억 파일 이름(키워드, 끝 날짜를 뗀 것)**이고, 세션은 `recall.sh <키워드>` 로 펼친다(맨 위 히트가 그 기억이라 본문이 열린다). 그래서 파일 이름 = 뜻이 읽히는 영어 kebab 문장, 인덱스 줄 앞부분(첫 링크까지) = 식별자와 요지가 떠올림 품질을 정한다. 세션이 recall.sh 로 펼친 것도 열람(open)으로 기록한다.
+  - UserPromptSubmit: 요청에서 자동 태그와 문구를 뗀 뒤(`clean_prompt`) 순위 검색으로 최대 2건. 문턱 `NEED_PROMPT` 를 넘을 때만 건네고 `config.sh prompt off` 로 끈다. 2026-10-28 에 뺀 요청 떠올림(글자 일치, 정밀도 22~50%)과 달리 새 표본 53건에서 관련 있는 비율이 87% 였다(2026-12-22).
+  - PreToolUse(Edit/Write/Bash), PostToolUse(Read, Bash), PostToolUseFailure(Bash): 지금 다루는 파일 이름, 새로 부르는 API, 명령이 다루는 파일, 언어별 에러(종료 코드 0 인 명령의 출력도 에러 형식에 맞으면)로 인덱스 줄을 찾아 기억의 결론 한 줄과 키워드를 `[기억]` 으로 건넨다. 항목 1~2개, 항목당 약 150자. ZEditor 의 파일 도구(`mcp__*editor*`, `mcp__*nstudio*`, `tab_call` 로 감싼 것 포함)도 같은 규칙이다.
+  - 세션에 보이는 것은 **결론 한 줄(본문 첫 제목 줄, 110자까지)과 키워드(기억 파일 이름, 끝 날짜를 뗀 것), 날짜**다. 세션은 `recall.sh <키워드>` 로 근거와 본문을 펼친다. 그래서 제목 줄 = 한 문장 결론, 파일 이름 = 뜻이 읽히는 영어 kebab 문장, 인덱스 줄 앞부분(첫 링크까지) = 식별자와 요지가 떠올림 품질을 정한다. 세션이 recall.sh 로 펼친 것도 열람(open)으로 기록하고, 이미 연 기억은 다시 떠올리지 않는다.
+  - **순위 떠올림(`scripts/ranker.py`)**: 글자가 그대로 맞는 단서가 없을 때 최근 도구 단계 6개(`step_of`)와 요청을 질의로 1건 고른다. 필드 가중 BM25 + 사용 이력 + 함께 열린 기억을 RRF(k=8)로 합치고, 지금 단계의 드문 낱말이 제목과 색인 줄에 맞은 idf 합(`confidence`)이 `NEED_TOOL` 을 넘어야 건넨다. 이 합은 기억 수와 무관하게 맞춘 눈금이다. 단서로 찾은 기억도 `CUE_NEED` 로 거른다. 문턱과 가중을 바꿀 때는 `benchmarks/replay` 로 다시 잰다.
+  - **임베딩은 넣지 않았다(2026-12-22 비교)**: 같은 사례 527건에서 multilingual-e5-small 과 그 한국어 조정판을 RRF 에 더했을 때, 확인용 기간(343건) 상위 5개 적중이 31.8% 에서 가장 좋아도 34.7% 였다. 넣는 기준(+5%p)에 못 미치고, 단독으로는 13.4% 이하다. EmbeddingGemma 는 사용 조건 동의가 필요한 모델이라 재지 않았다.
+  - 범위는 다루는 파일이나 명령 속 절대 경로의 프로젝트가 먼저이고, 없으면 cwd 다. 훅 매처는 `thalamus.HOOKS` 한 곳에 있고 install.sh 가 그대로 건다.
+- **세션 안 패널(`mods/brain-panel`)**: 화면 배치만 둔다. 값, 문구, 켜기와 끄기는 `scripts/panel.py` 가 맡고, 앱과 같은 수치를 쓰도록 상태 읽기는 `scripts/state.py` 하나로 모았다.
+- **낡은 기억(`scripts/anchors.py`, 밤)**: 인용한 코드 파일의 절반 넘게 git 기록에만 남은 기억을 `cortex/.hippocampus/stale.json` 에 적는다. 떠올릴 때 `낡음 가능` 을 붙이고 `slices.py --due` 의 한 자리가 그 조각을 먼저 고른다.
   - SubagentStart: 한 줄(작업 폴더 프로젝트 + [기억] 은 장기 기억 + recall.sh 로 찾는 법).
   - Stop(턴 끝), PreCompact(압축 직전), SessionEnd: 새로 쌓인 대화록 구간이 두드러지면 `replay.py awake` 를 백그라운드로 띄운다 → hippocampus `replay` 요청(payload.kind = "awake").
 - **대화록 = 단기 기억 버퍼**. 처리 위치는 `<brain>/.active/replay-marks.json`(대화록별 바이트) 하나를 깨어 있는 중 재생과 밤 재생이 같이 쓴다. 같은 구간을 두 번 넘기지 않는다.
@@ -31,7 +36,7 @@ n-worker 는 오케스트레이션(인터뷰, 플랜, 생산, 검증, 보고)만
 - **register 자동 제안**: 밤에 최근 7일 대화록 3개 이상, 사람 요청 10개 이상인 미등록 git 폴더 1곳을 `register` 로 넣는다(payload.auto = true, reason, instruction). 스택,버전,컨벤션 문서는 프로젝트 파일에서 확인하고 모르면 `?` 로 둔다(해마는 사용자에게 묻지 않는다).
 - **망각(forget.py, 밤)**: 기억 = 검색 대상 인덱스 줄의 첫 링크가 가리키는 본문. 마지막 사용일(떠올림,열람,검색 히트 = `cortex/.hippocampus/strength.json` 의 last, 본문 수정일, brain 설치일 중 가장 늦은 날)에서 45일(두드러진 기억 - 본문에 사용자 결정, 함정, 사고, 손실, 파괴 - 은 120일) 지나면 그 인덱스 줄을 `<레이어>/dormant.md` 로 옮긴다(줄 끝 `<!-- dormant <원래 파일> <날짜> -->`). 본문은 남는다. dormant.md 는 이름에 index 가 없어 자동 떠올림에 안 걸리고 recall.sh 본문 대체 검색으로는 찾힌다(잠재 기억). 숨긴 뒤 다시 쓰이면 원래 인덱스로 돌아간다. **hippocampus 는 dormant.md 를 손으로 고치지 않는다**(forget.py 소유) - 단 정비에서 dormant 기억 본문을 읽고 병합,아카이브 판단은 할 수 있다.
 - **기억 강도(strength.json)**: `{generated, memories: {상대 경로: {shown, opened, grepped, last}}}`. 망각과 thalamus 순위(최근 14일 사용 +2, 45일 +1)가 쓴다. 정비의 판단 재료이고, 강도가 낮다고 지우는 근거는 아니다. 집계 정의는 `scripts/recall_stats.py` 하나이고, 열람(opened)은 Read 와 cortex 경로가 든 명령(cat, sed, grep)을 함께 센다. 앱의 활용도와 적중률(떠오른 기억을 같은 세션이 그 뒤 연 비율)은 밤 잠을 기다리지 않고 같은 정의로 recall.log 를 바로 센다.
-- **sleep.sh 순서**: 강도 집계 → 망각(데몬이 쉴 때만) → 재생 scan → 검색 실패 학습(targeted) → 조각 정비(sweep, payload.slice) → 검사. launchd 매일 04:30.
+- **sleep.sh 순서**: 강도 집계 → 망각(데몬이 쉴 때만) → 재생 scan → 검색 실패 학습(targeted) → 낡은 기억 찾기 → 조각 정비(sweep, payload.slice) → 검사 → 30일 지난 세션별 기록 합치기, 순위 색인 갱신. launchd 매일 04:30.
 - **세션이 직접 기록하는 통로는 없다**(세션은 기억 장치를 모른다). 새 기억은 전부 대화록 재생(awake, sleep)으로 들어온다. record 모드는 사용자가 /brain 으로 직접 넣을 때와 옛 세션 호환용으로 남긴다.
 
 ## n-worker 로 옮긴 것 (cortex 에서 빠짐)
