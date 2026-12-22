@@ -1,8 +1,8 @@
 <h1 align="center">brain</h1>
-<p align="center"><b>A long-term memory skill that lets Claude Code remember what it figured out last time</b></p>
+<p align="center"><b>A lightweight RAG that hands Claude Code the right memory at the right moment</b></p>
 
 <p align="center">
-  <b>English</b> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a> · <a href="README.zh-CN.md">简体中文</a>
+  <b>English</b> | <a href="README.ko.md">한국어</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 <p align="center">
@@ -16,73 +16,129 @@
   <a href="https://cdn.jsdelivr.net/gh/FuJiGraphics/claude-brain@media/brain-promo-en-720p.mp4">
     <img src="https://raw.githubusercontent.com/FuJiGraphics/claude-brain/media/brain-promo-en-preview.gif" alt="brain app preview" width="720">
   </a>
-  <br><sub>▶ <a href="https://cdn.jsdelivr.net/gh/FuJiGraphics/claude-brain@media/brain-promo-en-720p.mp4">Watch the 1-minute video</a> (the projects and memories on screen are made-up demo data)</sub>
+  <br><sub>▶ <a href="https://cdn.jsdelivr.net/gh/FuJiGraphics/claude-brain@media/brain-promo-en-720p.mp4">Watch the video</a> (the projects and memories on screen are made-up demo data)</sub>
 </p>
 
-If you have worked with Claude Code on the same project for a few weeks, you have probably explained the same thing twice: a pitfall you tracked down together last week, or a rule you settled on two months ago. And when you forget to explain it, the same mistake tends to come back.
+When you start a new session, Claude Code knows little of what you worked out together in the last one. The cause of last week's bug and the rule you settled on two months ago have to be explained again.
 
-brain quietly picks those things out of your conversations and keeps them. Later, when Claude opens a file, runs a command or hits an error that a memory is about, brain hands that memory to Claude. You don't have to ask for it, and every memory file stays on your machine as plain Markdown.
-
-```bash
-git clone --single-branch https://github.com/FuJiGraphics/claude-brain.git ~/.claude/skills/brain
-bash ~/.claude/skills/brain/scripts/install.sh
-```
-
-After installing, open Claude Code in the project you are working on and type `/claude-brain-register` once. brain starts collecting memories for that project right away. From then on, just use Claude Code as usual, and type `/claude-brain-app` whenever you are curious what it has learned.
-
-## What changes after you install it
-
-**You stop repeating yourself.** For example, right as Claude is about to edit your payment code, brain hands it something it verified before:
+brain picks those things out of your conversations and keeps them. The moment Claude opens a related file, runs a command or hits an error, brain **finds the matching memory and adds a line or two to the context**. You never have to ask for a search.
 
 ```
 [memory] Memories matching `PaymentClient`:
 - Payment retries reuse the idempotency key - creating a new one causes double charges (`payment-retry-reuses-key`, 2026-10-01)
 ```
 
-At the start of a session it lays out the project's memory map (its index) once. While you work, it hands over only the one or two memories that match the moment, and adds nothing when nothing matches. That is quite different from loading a long document into every session.
+- **It injects by itself.** A hook searches on every file read, edit, command, error and request. When nothing matches, nothing is added.
+- **It is light.** No embedding model, no vector database, no server, and no API call at recall time. It searches one SQLite file, and a hook call takes 68 ms at the median.
+- **It fills up by itself.** A background agent picks only corrections, decisions and hard-won causes out of your transcripts, and merges overlapping memories every night.
+- **It is yours.** Memories are Markdown files on your computer. You can read and correct them in the app.
 
-**Memories build up without you asking.** A separate agent that runs outside your sessions (brain calls it the *hippocampus*) reviews your transcripts and writes down only what is worth keeping, with evidence: your corrections, your decisions, causes that took a long time to find.
+## Install
 
-**Memory tidies itself.** Every night it merges overlapping memories and tucks away the ones nobody has used for 45 days, without deleting them. Important ones, like decisions and pitfalls, stay for 120 days.
+```bash
+git clone --single-branch https://github.com/FuJiGraphics/claude-brain.git ~/.claude/skills/brain
+bash ~/.claude/skills/brain/scripts/install.sh
+```
 
-**You can see it and fix it.** In the brain app you can watch a brain grow for each project, read the AI's terse notes in plain words, and correct a wrong memory with one tap.
+Then open Claude Code in the project you are working on and type `/claude-brain-register` once. brain starts collecting memories for that project, and you can go on using Claude Code as usual.
+
+## What kind of RAG is it?
+
+RAG (retrieval-augmented generation) means searching for the material a model needs and putting it into the model's input. brain is a small version of that, shaped for coding sessions.
+
+| Step | Typical RAG | brain |
+|---|---|---|
+| Material | Documents cut into fixed-size chunks | Memories taken from your conversations. One conclusion each, and the title is the conclusion |
+| Index | Embeddings + a vector database | One SQLite FTS5 file. The title, the index line (symptoms, identifiers, synonyms) and the body carry different weights |
+| Query | The user's question | The work in progress: file names, error codes, API names, the last 6 tool steps, the request |
+| Ranking | Vector similarity | Exact clues first. Otherwise BM25 + usage history + memories opened together, fused with RRF |
+| Injection | The full text of the top chunks | A one-line conclusion (about 150 characters). Claude opens the full text if it needs the evidence |
+| When unsure | Adds the top results anyway | Adds nothing |
+
+Korean particles are stripped, English words are stemmed, and identifiers such as `PaymentClient` are also found as `payment` and `client`. Memories are appended after the conversation, so they do not break the prompt cache (98.0% cache hits across 7 sessions after installing).
+
+## Benchmarks
+
+### 1. Retrieval on three public datasets
+
+We used two datasets common in long-term memory research, [LongMemEval](https://arxiv.org/abs/2410.10813) (ICLR 2025) and [LoCoMo](https://aclanthology.org/2024.acl-long.747) (ACL 2024), and a Korean retrieval task, [Ko-StrategyQA](https://huggingface.co/datasets/mteb/Ko-StrategyQA) (MTEB). Every method got the same documents, the same questions and the same scoring code.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/FuJiGraphics/claude-brain/media/brain-shots-en.png" alt="brain app - a project's brain, plain-word explanations, asking the brain, persona" width="100%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="benchmarks/public/recall-en-dark.svg"><img src="benchmarks/public/recall-en-light.svg" alt="Retrieval on public datasets - same values as the table below" width="780"></picture>
 </p>
 
-## Does it really make a difference?
+| Recall@5 (%) | Model needed | LongMemEval-S<br>419 questions | LoCoMo<br>1,535 questions | Ko-StrategyQA<br>592 questions |
+|---|---|---|---|---|
+| BM25, whitespace (LongMemEval official baseline) | None | 74.2 | 29.4 | 38.7 |
+| BM25, standard preprocessing (stemming, morphemes) | None | 87.6 | 52.9 | 61.9 |
+| **brain** | None | **87.6** | **52.5** | **61.9** |
+| multilingual-e5-small | 470MB | 90.2 | 48.5 | 76.2 |
+| bge-m3 | 2.3GB | 89.7 | 45.6 | 81.5 |
 
-We had Claude build the same feature twice in a real project: once with brain and once without it. The model, the request and the starting commit were identical. Two Opus 5.5 reviewers scored the results blind, without knowing which run was which.
+- **On par with a well-prepared BM25, with no model.** It beats the BM25 baseline from LongMemEval's official code by 13.4 points, and the same baseline by 23.1 points on LoCoMo and 23.2 points in Korean. A query takes 0.4 to 5.3 ms.
+- **Against embedding models, it depends on the data.** On the two English long-term memory sets brain keeps up: on LoCoMo it is 4.0 points above e5-small and 6.9 above bge-m3, and on LongMemEval the difference is within the margin of error. On Korean encyclopedic questions (Ko-StrategyQA) embeddings win by 14 to 20 points. Semantic search has the edge when questions and documents use different words.
+- brain still leaves embeddings out because the gain was small on real coding work: the share of needed memories in the top 5 rose from 31.8% to 34.7%, short of the +5 points we had set as the bar beforehand.
 
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="benchmarks/2026-09-30/score-dark.svg"><img src="benchmarks/2026-09-30/score-light.svg" alt="Review scores" width="720"></picture>
-</p>
+<details><summary>Method, 95% confidence intervals and limits</summary>
+
+- For LongMemEval we ported the scoring of the official retrieval evaluation and report the share of questions with **all** evidence sessions in the top 5 (recall_all@5). By the looser measure many tools report, at least one session in the top 5 (recall_any@5), brain scores 95.9%.
+- LoCoMo is scored per dialogue turn, without the unanswerable questions (category 5). Ko-StrategyQA searches 9,251 documents.
+- These are **retrieval** scores. They cannot be compared with the answer-accuracy scores other tools publish.
+- brain was given only the raw text, without the conclusion titles, index lines and usage history it has in real use.
+- English stemming was added after seeing the first results of this benchmark. Before it, the values were 84.0 on LongMemEval, 44.7 on LoCoMo and 61.9 on Ko-StrategyQA, so the two English values may be slightly better than they would be on unseen data.
+- To run it yourself: `python3 benchmarks/public/public_eval.py --get`, then `python3 benchmarks/public/public_eval.py`. Full tables and intervals are in [`benchmarks/public`](benchmarks/public).
+</details>
+
+### 2. Coding tasks, with and without memory
+
+Four tasks on a small Python project, three models (Haiku, Sonnet, Opus), two runs each, with brain on and off: 48 runs in all. Scripts do the grading (2026-12-22).
+
+| Task | Without brain | With brain | Cost per run |
+|---|---|---|---|
+| The decision exists only in an old conversation (2 tasks) | 0 / 12 passed | **12 / 12 passed** | $0.055 → $0.060 |
+| No memory needed | 6 / 6 passed | 6 / 6 passed | $0.045 → $0.050 |
+| The stored memory is out of date and wrong | 3 / 6 passed | 4 / 6 passed | $0.050 → $0.076 |
+
+The first row is built so that it cannot be solved without the memory. It does not mean code gets better in general; it checks that the right memory comes up in time and gets used. The other two rows look for side effects: brain did no harm when no memory was needed, and an outdated memory did not lower the number of passes, though checking it raised the cost by 50%. Raw data: [`coding-ab.json`](benchmarks/2026-12-22/coding-ab.json)
+
+<details><summary>The same feature built twice in a real project (2026-09-30, 2 cases)</summary>
+
+Same model (Sonnet 5.5), request and starting commit, once with brain and once without. Two Opus 5.5 reviewers scored the results without knowing which was which.
 
 | | Case 1: spinning-wheel minigame | Case 2: pinball minigame |
 |---|---|---|
 | Review score (out of 50, average of 2 reviews) | **brain 34** / plain 29 | **brain 30.5** / plain 22 |
-| Reviewers' pick | brain 2 / 2 | brain 2 / 2 |
 | Time | 9.9 min / 6.9 min | 13.9 min / 4.7 min |
 | Cost (at API prices) | $2.98 / $1.96 | $3.37 / $1.12 |
 
-The difference came from knowledge that was not written down in the code or the docs.
-
-- A rule that only lived in a conversation: in this project, sheet data comes in as TSV. That was decided in a chat two months earlier and is written nowhere in the repository. The brain run followed it; the plain run edited a local JSON file directly.
-- Pitfalls that were expensive to find: there were two of them, and the brain run avoided both while the plain run hit both. "Reopening a cached popup skips initialization" was one.
-- Where the feature belongs: the brain run wired the manager, popup and rewards into the existing event flow. The plain run built a standalone minigame.
-
-In return, brain took more time and money (1.4 to 3.0 times the time, 1.5 to 3.0 times the cost). Most of that went into reading and checking memories, and in case 2 the brain run also did about twice as much work because it connected the existing event flow. The payoff is in projects that last weeks, not in one-off scripts.
-
-<details><summary>Method and limits</summary>
-
-- Both runs used Sonnet 5.5 at medium effort.
-- The plain run used `claude -p --restricted` with CLAUDE.md, auto memory and user settings all off, so it could only read the repository. The brain run had the same setup plus the brain hooks and its one memory line. We checked the transcripts to confirm memories reached only the brain run.
-- Two Opus 5.5 reviewers scored conventions, reuse of existing structure, duplication, correctness and completeness.
-- Two cases, one run each, so please treat it as an early signal, not a statistically settled result. In a "plan once" test on the same day (18 real tasks, 3 models) there was no quality difference; a one-shot plan rarely needs this kind of context.
-- Raw data: [`benchmarks/2026-09-30/results.json`](benchmarks/2026-09-30/results.json)
-
+The difference came from knowledge that is in neither the code nor the docs. The brain run followed a rule settled in a chat two months earlier (sheet data comes in as TSV) and avoided two known pitfalls. In return it took 1.4 to 3.0 times the time and 1.5 to 3.0 times the cost. With only two cases, please treat this as an early signal. Raw data: [`results.json`](benchmarks/2026-09-30/results.json)
 </details>
+
+### 3. How many tokens does it use?
+
+**brain does not save tokens.** It uses a few more, so that you stop repeating the same explanations and Claude stops repeating the same mistakes.
+
+| Measured | Value |
+|---|---|
+| Memory's share of a session's tokens | Median 5.6%, about 25,000 tokens (the author's 14 days, 211 sessions) |
+| Cost difference in the 48 runs above | $1.23 → $1.47 in total (+19%) |
+| The background agent that writes memories | About 1.2% of all tokens (the author's 7 days) |
+| Loading every memory instead | About 1.79 million tokens for 881 memories, which does not fit in the context |
+
+You can watch the tokens a session has used, and memory's share, inside the session itself (see [the memory panel](#panel) below).
+
+### 4. Measured on real work
+
+Replayed from the author's transcripts of the last 30 days (2026-12-22). The transcripts are private, but the code is in [`benchmarks/replay`](benchmarks/replay), so you can run it on your own.
+
+| Measured | Value |
+|---|---|
+| Recalled memories relevant to the work at hand (455 recalls, judged by Haiku) | Requests 87%, ranked search 78%, commands 78%, file reads 70%, edits 61%, errors 52% |
+| Needed memory ranked in the top 10 (505 cases) | 47.7% |
+| Time per hook call | Median 68 ms, 95% under 119 ms |
+| Memories a session opened that brain had already recalled | 20.3% (short of our 25% goal) |
+
+Relevance was judged on the version just before English stemming was added; 91% of the recalls are the same after it.
 
 ## How is it different from other approaches?
 
@@ -97,40 +153,25 @@ The biggest difference is **when, and on whose judgement,** a memory enters the 
 | [Mem0 MCP](https://docs.mem0.ai/platform/mem0-mcp) | The agent calls `add_memory` | The agent has to search | OSS only adds | Cloud or self-hosted |
 | [Basic Memory](https://github.com/basicmachines-co/basic-memory) | The agent writes notes over MCP | The agent has to search | Manual | Local Markdown |
 | [MCP memory server](https://github.com/modelcontextprotocol/servers/tree/main/src/memory) | The agent creates entities | The agent has to read or search | None | Local JSONL |
+
+<details><summary>Memory in other editors (Cline, Cursor, Windsurf, Copilot)</summary>
+
+| | Who writes memories | How they come back | Tidying and forgetting | Where they live |
+|---|---|---|---|---|
 | [Cline Memory Bank](https://docs.cline.bot/customization/memory-bank) | Cline, when you say "update memory bank" | Reads all files every task | None | Project Markdown |
 | [Cursor rules](https://cursor.com/docs/context/rules) | You (auto memories removed in 2.1) | Always, by description, or by glob | None | Project, dashboard |
 | [Windsurf memories](https://docs.devin.ai/desktop/cascade/memories) | Cascade, automatically | When Cascade judges them relevant | None documented | Local |
 | [Copilot Memory](https://docs.github.com/en/copilot/concepts/agents/copilot-memory) | Copilot, with cited evidence | Validated against the current branch before use | Expire after 28 days unused | GitHub servers |
+</details>
 
-Which one should you use? A few rules that every session needs are best kept in `CLAUDE.md`. brain sits next to it and takes care of what is hard to fit there: hundreds of small pitfalls and decisions. If several tools or several people need to share one memory, an MCP memory such as Mem0 or Basic Memory is a better fit; brain works on one machine and only with Claude Code.
+- **A few rules every session needs**: `CLAUDE.md` is the best place. Use it together with brain.
+- **Hundreds of pitfalls and decisions that are hard to write down**: that is brain's job.
+- **One memory shared by several tools or people**: Mem0 or Basic Memory fits better. brain works on one machine and only with Claude Code.
 
-## The brain app
+<a name="panel"></a>
+## The memory panel inside a session
 
-Type `/claude-brain-app` and a small phone-shaped window opens. It runs as a Chrome or Edge app window and cannot be reached from outside this computer. On macOS, if the window is already open, typing the command again brings that window to the front instead of opening another one. The first time, macOS may ask whether to allow controlling Google Chrome.
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/FuJiGraphics/claude-brain/media/en-home.png" alt="brain app home" width="300">
-  &nbsp;
-  <img src="https://raw.githubusercontent.com/FuJiGraphics/claude-brain/media/en-persona.png" alt="Choosing a persona" width="300">
-</p>
-
-- A brain for every project: it grows from egg to baby, kid, adult and sage as memories pile up. Its mood follows the real state of things: head weight, hippocampus failures, sleep and learning.
-- Bubbles: the topics this brain cares about most, in a few words. Tap one to gather those memories.
-- Plain-word explanations: notes written by an AI are short and dense. Open a memory and you first get a one-line summary, why it is remembered, when it comes up, and the jargon explained.
-- Feedback: each memory comes with a question like "Do deploys still go through the release script?". Tap "Yes, still right", "It changed", "Important" or "No longer needed". Your answers wait in a mailbox until you tap "Send all to the hippocampus", and the app lets you know once they have been applied.
-- Ask: chat with your project's brain. It answers only from its memories and shows which ones it used.
-- Feed and tidy up: tell it something it must remember, or ask the hippocampus to tidy up when the head gets heavy. A tidy-up does not delete memories to make room. It compresses heavy indexes and splits them by topic until each one is under 70% of its limit.
-- Journal: see what the hippocampus is working on and what is waiting. You can have it stop after the current job, or clear all waiting jobs at once. Cleared jobs are moved to a side folder, not deleted.
-- Projects brain doesn't know yet: folders you recently worked on with Claude Code that are not registered. Tap "Hatch" and the project's brain appears within a minute or two.
-- Dormant memories and the archive: memories tucked away for lack of use show up as "sleeping memories" in the memory list, and memories the hippocampus let go while tidying wait in the archive, where you can bring them back.
-- Rest: let brain take a break in one project only.
-- Usage and backup: settings show how much Claude usage brain spent this week, and can back up your memories into one zip.
-
-The app never edits memory files itself. Feeding, feedback and tidy-up requests all go into the hippocampus's job queue, so the hippocampus is always the only one that changes memory files.
-
-### The memory panel inside a session
-
-You can see brain and switch it on or off without leaving your Claude Code session. After installing, new sessions show two lines above the prompt. The terminal and the Code tab of the Claude desktop app use the same view.
+After installing, new sessions show two lines above the prompt. The terminal and the Code tab of the Claude desktop app use the same view.
 
 ```
 Memory on - shop 128 memories - this session 443k tokens, memory 25k (5.6%)        [ Turn off ] [ Panel ]
@@ -139,24 +180,29 @@ Just recalled +118 tokens: Payment retries reuse the idempotency key
 
 - **Turn off, Turn on**: takes effect at once. In a project you put to rest, [Turn on] wakes only that project.
 - **Tokens**: always shows what this session has used (new input + output) and memory's share of it, and the tokens of each memory as it is recalled. Memory's share is estimated from text length. Counting uses no tokens.
-- **Panel**: a token breakdown (starting map, recalled memories, memories Claude opened). Separate switches for everywhere, this project and recall at prompt time. Click a memory recalled in this session to read it, search memories, and see the hippocampus, the last nightly tidy-up and 7 days of usage. `/brain-panel` opens it too.
-- It needs a Claude Code version that supports plugin interfaces (checked on 2.1.354). On other versions the installer skips it and everything else works as usual. To leave it out, run `install.sh --no-panel`.
+- **Panel**: memories recalled in this session and their full text, memory search, a token breakdown, the state of the hippocampus and 7 days of usage. `/brain-panel` opens it too.
+- It needs a Claude Code version that supports plugin interfaces (checked on 2.1.354). It appears only in sessions that run on this computer, not in cloud sessions. To leave it out, run `install.sh --no-panel`.
 
-### Persona: how Claude works in this project
+## The brain app
 
-You can choose how Claude works in each project. Pick a breed (squirrel: fast, owl: plans and checks, cat: asks and suggests, turtle: slow but precise), or wire traits to situations yourself.
+Type `/claude-brain-app` and a small phone-shaped window opens. It cannot be reached from outside this computer.
 
-| Strength | What happens |
-|---|---|
-| light | One sentence at the start of the session |
-| normal | Plus a one-line reminder with every request |
-| must! 🔒 | Plus the hooks enforce it: Claude has to ask you before `rm -rf`, `push --force`, `reset --hard` or a deploy, and if it tries to finish without a build or test, it gets sent back once |
+<p align="center">
+  <img src="https://raw.githubusercontent.com/FuJiGraphics/claude-brain/media/brain-shots-en.png" alt="brain app - a project's brain, plain-word explanations, asking the brain" width="100%">
+</p>
 
-What you see in the preview is exactly what Claude receives.
+- **Plain-word explanations**: terse AI notes become a one-line summary, why it is remembered and when it comes up.
+- **Feedback**: tap "Yes, still right", "It changed", "Important" or "No longer needed" and send it from the mailbox. The hippocampus checks it and fixes the memory.
+- **Ask**: answers come only from the project's memories, with the ones it used.
+- **Feed and tidy up**: tell it something it must remember, or have heavy indexes tidied.
+- **A growing brain**: it grows from egg to baby, kid, adult and sage as memories pile up.
+- **Also**: the hippocampus journal, dormant memories and the archive, rest per project, this week's usage, backup.
+
+The app never edits memory files itself. Every request goes into the hippocampus's job queue, and only the hippocampus changes memory files.
 
 ## Commands
 
-Most of them are handled by the hook directly and use no tokens. Output follows the language you set.
+Most of them are handled by the hook directly and use no tokens.
 
 | Command | What it does |
 |---|---|
@@ -164,49 +210,50 @@ Most of them are handled by the hook directly and use no tokens. Output follows 
 | `/claude-brain-status` | On or off, hippocampus jobs and failures, last nightly tidy-up, recent recalls, usage this week |
 | `/claude-brain-register` | Register this project right now |
 | `/claude-brain-on`, `/claude-brain-off` | Turn brain on or off. Add `here` to affect only this project |
-| `/claude-brain-config [default\|eco\|quality]` | Hippocampus model: Sonnet medium / Sonnet low / Opus high. Also `lang en` and so on |
-| `/claude-brain-model`, `/claude-brain-effort` | Set the hippocampus model and effort separately |
 | `/claude-brain-remember <what>` | Tell brain something to remember |
 | `/claude-brain-recall <name>...` | Look up memories by file, symbol, API, error or symptom |
+
+<details><summary>The other commands</summary>
+
+| Command | What it does |
+|---|---|
+| `/claude-brain-config [default\|eco\|quality]` | Hippocampus model: Sonnet medium / Sonnet low / Opus high. Also `lang en` and so on |
+| `/claude-brain-model`, `/claude-brain-effort` | Set the hippocampus model and effort separately |
 | `/claude-brain-sleep` | Run the nightly tidy-up now |
 | `/claude-brain-results` | See what the hippocampus did |
 | `/claude-brain-stop` | Stop the hippocampus after its current job |
 | `/claude-brain-update` | Get the new version (memories stay untouched) |
-| `/claude-brain-backup` | Back up memories and personas into one zip |
-| `/claude-brain-run-bench [low\|medium\|high] [recall\|encode]` | Run the recall and encoding benches in a clean environment; the report goes to the Desktop (tens of minutes) |
+| `/claude-brain-backup` | Back up memories into one zip |
+| `/claude-brain-run-bench [low\|medium\|high] [recall\|encode]` | Run the coding-task benchmark in a clean environment; the report goes to the Desktop |
+</details>
 
 ## Cost and privacy
 
-- Recall makes no extra API calls. It does add context, though: the project's memory map at session start (about 6,000 characters at most) and a one-line conclusion for each memory recalled while you work (capped at 9,000 characters per session). Replaying 258 of the author's transcripts, the session-start map averaged about 3,700 characters and the recalls about 2,900 characters per session (2026-12-22). A hook call takes 55 ms at the median and under 92 ms in 95% of cases.
-- The hippocampus uses your Claude usage. It runs `claude -p` once per job (Sonnet 5.5 at medium effort by default). On the demo memory store we measured $0.06 to $0.13 per recording job and $0.05 to $0.11 per tidy-up job, at API prices. Real projects with more memories cost a bit more. To spend less, try `/claude-brain-config eco`.
-- The app's AI features (bubbles, plain-word explanations, asking) call Claude Haiku at about $0.002 to $0.004 per call. Explanations are cached.
-- You can check what was spent at any time in `/claude-brain-status` or in the app's "Usage" card. On a Pro or Max plan this is a measure of how much was used, not what you are billed.
-- Memory files are stored only on this computer. When your Claude sessions, the hippocampus or the app call Claude, the relevant memory text goes into the prompt and is sent to the Anthropic API. The hippocampus may also search or read the web when it needs to check something (WebFetch, WebSearch). Apart from that, brain checks for a new version once a day (`git fetch`); add `update_check=0` to `~/.claude/skills/brain/.active/config` if you don't want that. The app listens on `127.0.0.1` only, with a fresh token every launch.
-- Nobody is around to approve prompts for a background job, so the hippocampus runs with approval prompts off. To make up for it, deny rules block git writes, `rm`, `sudo`, and edits to settings files or other skills. See [Hippocampus permissions](#hippocampus-permissions) below.
+- **Recall** makes no extra API calls. It adds the project's memory map at session start (about 3,700 characters on average) and one-line conclusions while you work (about 2,900 characters per session on average, capped at 9,000).
+- **Recording**: the hippocampus runs `claude -p` once per job (Sonnet 5.5 at medium effort by default). On the demo memory store a job cost $0.05 to $0.13 at API prices. `/claude-brain-config eco` brings it down.
+- **The app's AI features** call Claude Haiku at about $0.002 to $0.004 per call.
+- On a Pro or Max plan these amounts measure usage and are not billed. `/claude-brain-status` shows what was used.
+- **Privacy**: memory files are stored only on this computer. When your Claude sessions, the hippocampus or the app call Claude, the relevant memory text goes into the prompt and is sent to the Anthropic API. The hippocampus may search or read the web when it needs to check something. brain checks for a new version once a day (`git fetch`); add `update_check=0` to `~/.claude/skills/brain/.active/config` to turn that off.
+- **Permissions**: the hippocampus runs without approval prompts. Deny rules block git writes, `rm`, `sudo` and edits to settings files. See [Hippocampus permissions](#hippocampus-permissions).
 
-## Install, update, back up
+## What the installer does, updates, backup
 
-```bash
-git clone --single-branch https://github.com/FuJiGraphics/claude-brain.git ~/.claude/skills/brain
-bash ~/.claude/skills/brain/scripts/install.sh
-```
+On Windows, install from Git Bash. Running the installer again gives the same result, and every settings file it changes is backed up as `<file>.brain-bak-<time>`.
 
-On Windows, run the same two lines in Git Bash (the shell Claude Code uses). Running the installer again gives the same result, and every settings file it changes is backed up as `<file>.brain-bak-<time>`. Here is what it does:
-
-1. Registers the brain hooks in `~/.claude/settings.json` and leaves other hooks alone. brain's hooks always exit cleanly, so unless you set a persona trait to "must!", brain never blocks a tool call.
-2. Adds a `[BRAIN]` badge to the end of your Claude Code status line, keeping your existing status line as it is.
-3. Adds one line to `~/.claude/CLAUDE.md` explaining what `[memory]` messages are. In our tests, without it Claude treated memories as text of unknown origin and ignored them.
+1. Registers the brain hooks in `~/.claude/settings.json` and leaves other hooks alone. brain's hooks never block a tool call.
+2. Adds a `[BRAIN]` badge to the end of your status line, keeping the existing one as it is.
+3. Adds one line to `~/.claude/CLAUDE.md` explaining what `[memory]` messages are. Without it, Claude treated memories as text of unknown origin and ignored them.
 4. Schedules the nightly tidy-up for 04:30 (launchd on macOS, Task Scheduler on Windows). On Linux, add `scripts/sleep.sh` to cron yourself.
 5. Creates the `/claude-brain-*` commands and picks a language from your OS.
-6. Registers this repository as a plugin marketplace and installs the memory panel (`brain-panel`) at user scope.
+6. Installs the memory panel (`brain-panel`) as a Claude Code plugin.
 
-### Registering projects
+**Registering projects**: brain only works inside registered projects. Git folders where you had 3 or more sessions and 10 or more requests in the last 7 days are registered automatically, one per night. To start right away, type `/claude-brain-register`.
 
-brain only works inside registered projects. Git folders where you had 3 or more sessions and 10 or more requests in the last 7 days are registered automatically, one per night. To start right away, type `/claude-brain-register` in that folder, or tap "Hatch" under "Projects brain doesn't know yet" in the app.
+**Updating**: `/claude-brain-update` gets the new version and reruns the installer. If you have edited files by hand, it stops and tells you instead of overwriting them.
 
-### Updating
+**Backing up and moving to another computer**: `/claude-brain-backup` packs your memories into one zip in `~/Downloads`. On the new computer, install brain and run `bash ~/.claude/skills/brain/scripts/backup.sh restore <zip path>`. Memories already there are moved to `.active/before-restore-<time>/`.
 
-Type `/claude-brain-update` to get the new version and rerun the installer. If you have edited files by hand, it stops and tells you instead of overwriting them. When a new version is out, the app's home screen and `/claude-brain-status` let you know.
+**Uninstalling**: `bash ~/.claude/skills/brain/scripts/install.sh --uninstall` removes the hooks, the badge, the CLAUDE.md line, the commands and the nightly schedule, and stops the hippocampus. Your memories stay until you delete the folder.
 
 <details><summary>Installed before October 5, 2026? (one time only)</summary>
 
@@ -223,39 +270,32 @@ bash scripts/install.sh
 From then on, `/claude-brain-update` is all you need.
 </details>
 
-### Backing up and moving to another computer
-
-`/claude-brain-backup` (or Backup in the app's settings) packs memories and personas into one zip in `~/Downloads`. On the new computer, install brain and run `bash ~/.claude/skills/brain/scripts/backup.sh restore <zip path>`. Any memories already there are moved to `.active/before-restore-<time>/` first, and if your home folder path is different, project paths are updated for you. Restoring is refused while the hippocampus is working, so stop it first with `/claude-brain-stop` if needed.
-
-### Uninstalling
-
-`bash ~/.claude/skills/brain/scripts/install.sh --uninstall` removes the hooks, the status line badge, the CLAUDE.md line, the command files and the nightly schedule, and stops the hippocampus. Your memories stay until you delete the folder.
-
 ## FAQ
 
-**Isn't `CLAUDE.md` enough?** For the handful of rules every session needs, `CLAUDE.md` is the best place. But it is loaded whole every time, written by hand, and never tidies itself. brain takes care of the hundreds of small pitfalls and decisions that are hard to fit into `CLAUDE.md`, and brings out only what matches the file or error at hand.
+**Isn't `CLAUDE.md` enough?** It is the best place for a handful of rules. But it is loaded whole every time, written by hand, and never tidies itself. brain brings out only what matches the file or error at hand.
 
-**Should I keep Claude Code's auto memory on?** We recommend turning it off by adding `"autoMemoryEnabled": false` to `~/.claude/settings.json`. Auto memory has nothing that corrects wrong notes and is loaded in every session, so stale notes can clash with brain's newer memories. To bring over the notes you already have, run `python3 ~/.claude/skills/brain/scripts/import_memory.py`: the hippocampus filters out duplicates and outdated notes, and the original files stay as they are.
+**Should I keep Claude Code's auto memory on?** We recommend turning it off by adding `"autoMemoryEnabled": false` to `~/.claude/settings.json`, because stale notes can clash with brain's newer memories. To bring over the notes you already have, run `python3 ~/.claude/skills/brain/scripts/import_memory.py`: the hippocampus filters out duplicates and outdated notes, and the original files stay as they are.
 
-**What if a memory is wrong?** Open it in the app, tap "It changed", write how things are now, and send it from the mailbox. The hippocampus checks and fixes it. Every memory carries the date it was verified, and when it disagrees with the current code, the current code always wins.
+**What if a memory is wrong?** Open it in the app, tap "It changed", write how things are now, and send it from the mailbox. Every memory carries the date it was verified, and when it disagrees with the current code, the current code always wins.
 
-**Won't memory grow forever?** Every night overlapping memories are merged and unused ones are tucked away (they can still be found by search). The app's "head weight" tells you when a tidy-up is due.
+**Won't memory grow forever?** Overlapping memories are merged every night, and memories unused for 45 days (120 for decisions and pitfalls) are tucked away. They are not deleted and can still be found by search.
 
-**Can I turn it off for one project only?** Type `/claude-brain-off here` in that folder, or switch on "Rest in this project" on the project's page in the app. Memories stay as they are.
+**Can I turn it off for one project only?** Type `/claude-brain-off here` in that folder, or use the panel. Memories stay as they are.
 
-**Can a team share it?** Not yet. Memories live on each machine. You can move them with a backup zip, but brain was not designed for several people writing at once.
+**Can a team share it?** Not yet. Memories live on each machine.
 
-**Does it work in Cursor or Codex?** Unfortunately not. It is built on Claude Code's hooks.
+**Does it work in Cursor or Codex?** No. It is built on Claude Code's hooks.
 
-**Which languages are supported?** The app, command output, installer messages, session text and personas come in English, Korean, Japanese and Chinese. Memories are written in the language you talk in, and signals such as corrections and decisions are recognized in all four. Change the language in the app's settings or with `/claude-brain-config lang ja`.
+**Which languages are supported?** The app, command output, installer messages and session text come in English, Korean, Japanese and Chinese. Memories are written in the language you talk in. Change the language with `/claude-brain-config lang ja`, for example.
 
-**Can I see what went into a session?** `/claude-brain-status` shows recall counts and characters for the last 24 hours, and `~/.claude/skills/brain/.active/recall.log` keeps every event.
+**Can I see what went into a session?** The panel and `/claude-brain-status` show it, and `~/.claude/skills/brain/.active/recall.log` keeps every event.
 
 ## Good to know
 
 - Measurements come from one person's projects (macOS, mostly Unity/C# and a VS Code extension). Errors are recognized with a per-language format table (tsc, MSVC, C#, gcc, clang, swift, javac, Rust, Go, Python, Node, vitest, jest, Java, Kotlin, Ruby, PHP), and a command that exits with 0 because of a `| tail` still counts as an error when its output matches one of those formats. Recall by the names of files you open or edit works in any language. Inside commands, brain recognizes source and config file extensions of common languages. For API names it reads capitalized dotted calls such as `PaymentClient.Charge(`, and, in code being edited, multi-word function names such as `chargeCard(`, `charge_card(`, `Vec::with_capacity(` or `http.HandleFunc(`. A file named with a single common word, such as `charge.ts`, counts as a clue only when that word appears in the file name or title of a project or stack memory.
 - Windows support is in beta. Paths, hooks, Task Scheduler and the app were ported and reviewed, but it has not seen much use on real Windows machines yet. If something breaks, an issue would be greatly appreciated.
-- It spends more time and tokens on context-heavy work (see the benchmark above).
+- Search needs matching words. If you ask in words that are completely different from the memory, it may not be found (see the Ko-StrategyQA result above).
+- It uses a little more time and tokens. The payoff is in projects that last weeks, not in one-off scripts.
 - The hippocampus is an unsupervised agent on your computer. It has deny rules, but if that makes you uneasy, you can set `scripts/hippocampus-perm.mode` to `acceptEdits`. Be aware that the hippocampus then cannot write memory files, so brain stops learning (recall keeps working).
 
 ## How it works
@@ -282,7 +322,7 @@ The transcripts Claude Code already writes serve as short-term memory. Each stre
 
 <details><summary><b>Recall: the thalamus</b></summary>
 
-The hooks run on SessionStart, UserPromptSubmit, PreToolUse (Edit, Write, MultiEdit, NotebookEdit, Bash, AskUserQuestion), PostToolUse (Read, Bash), PostToolUseFailure (Bash), SubagentStart, Stop, PreCompact and SessionEnd, and only inside projects registered in `cortex/registry.md`.
+The hooks run on SessionStart, UserPromptSubmit, PreToolUse (Edit, Write, MultiEdit, NotebookEdit, Bash), PostToolUse (Read, Bash), PostToolUseFailure (Bash), SubagentStart, Stop, PreCompact and SessionEnd, and only inside projects registered in `cortex/registry.md`.
 
 | Hook event | Clues |
 |---|---|
@@ -349,7 +389,7 @@ brain/
 ├── SKILL.md, commands/        # control panel, /claude-brain-* command templates
 ├── agents/hippocampus.md      # hippocampus guide
 ├── scripts/                   # thalamus.py (hook), ranker.py, nbsearch.py (search), hippocampus-*.sh, sleep.sh, install.sh,
-│                              # update.py, backup.py, register.py, persona.py, lang.py, cli_i18n.py, plat.py …
+│                              # update.py, backup.py, register.py, stem.py (English stems), lang.py, cli_i18n.py, plat.py …
 ├── mods/brain-panel/          # memory panel inside a session (Claude Code plugin, backed by scripts/panel.py)
 ├── editor/                    # the brain app (server.py + web/)
 ├── seed/cortex/               # memory store skeleton used on first install

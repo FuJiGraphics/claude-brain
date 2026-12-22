@@ -1,8 +1,8 @@
 <h1 align="center">brain</h1>
-<p align="center"><b>让 Claude Code 记住上次弄明白的事情的长期记忆技能</b></p>
+<p align="center"><b>自动为 Claude Code 送上所需记忆的轻量 RAG</b></p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a> · <b>简体中文</b>
+  <a href="README.md">English</a> | <a href="README.ko.md">한국어</a> | <a href="README.ja.md">日本語</a> | <b>简体中文</b>
 </p>
 
 <p align="center">
@@ -16,73 +16,129 @@
   <a href="https://cdn.jsdelivr.net/gh/FuJiGraphics/claude-brain@media/brain-promo-zh-720p.mp4">
     <img src="https://raw.githubusercontent.com/FuJiGraphics/claude-brain/media/brain-promo-zh-preview.gif" alt="brain 应用预览" width="720">
   </a>
-  <br><sub>▶ <a href="https://cdn.jsdelivr.net/gh/FuJiGraphics/claude-brain@media/brain-promo-zh-720p.mp4">观看 1 分钟视频</a>(画面中的项目和记忆都是为演示虚构的)</sub>
+  <br><sub>▶ <a href="https://cdn.jsdelivr.net/gh/FuJiGraphics/claude-brain@media/brain-promo-zh-720p.mp4">观看视频</a>(画面中的项目和记忆是为演示制作的)</sub>
 </p>
 
-在同一个项目里和 Claude Code 一起工作几周之后,常常会遇到这样的情况:上周一起查出来的坑、两个月前定下的规则,又得重新解释一遍。要是忘了解释,同样的错误往往会再犯一次。
+开始新会话时,Claude Code 几乎不知道你们在上一个会话里一起弄清楚的事情。上周找到的 bug 原因、两个月前定下的规则,都得重新解释一遍。
 
-brain 会从对话中自动挑出这些内容记下来。之后当 Claude 打开与某条记忆有关的文件、执行相关命令或遇到相关错误时,brain 会把那条记忆交给 Claude。不需要专门去调用,所有记忆文件都以普通的 Markdown 保存在你自己的电脑上。
-
-```bash
-git clone --single-branch https://github.com/FuJiGraphics/claude-brain.git ~/.claude/skills/brain
-bash ~/.claude/skills/brain/scripts/install.sh
-```
-
-安装之后,请在你正在工作的项目文件夹里,对 Claude Code 输入一次 `/claude-brain-register`。这个项目会马上开始积累记忆。之后照常使用就可以了,想看看积累了哪些记忆时,输入 `/claude-brain-app` 即可。
-
-## 安装后会有哪些变化
-
-**不用再重复解释同样的事。** 比如 Claude 正要修改支付代码时,brain 会把以前确认过的事实这样交给它:
+brain 会从对话中挑出这些内容保存下来。当 Claude 打开相关文件、执行命令或遇到错误时,brain 会**找到匹配的记忆,把一两行放进上下文**。不需要你要求它去搜索。
 
 ```
 [记忆] 与 `PaymentClient` 匹配的记忆:
 - 支付重试会复用幂等键 - 新建一个会导致重复扣款 (`payment-retry-reuses-key`, 2026-10-01)
 ```
 
-会话开始时会先展开一次项目的记忆地图(索引),工作中只把和当下相关的一两条记忆交出去,没有相关的就不再多放。这和每次会话都把一大篇文档整个读进去的做法很不一样。
+- **自动注入。** 每次读取、编辑、执行命令、报错和提交请求时,钩子都会搜索。没有匹配的记忆就什么都不加。
+- **轻量。** 不需要嵌入模型、向量数据库、服务器,想起记忆时也不调用 API。只搜索一个 SQLite 文件,每次钩子耗时的中位数为 68ms。
+- **自动积累。** 后台代理只从对话记录中挑出纠正、决定和费力找到的原因写下来,并在每晚合并重复的记忆。
+- **属于你自己。** 记忆是你电脑上的 Markdown 文件,可以在应用里阅读和修改。
 
-**不用开口,记忆也会自己积累。** 一个在会话之外单独运行的代理(brain 里叫它*海马*)会回顾对话记录,只把值得长期保存的内容连同依据一起记下来,比如你的纠正、做过的决定、花了很久才查清的原因。
+## 安装
 
-**记忆会自己整理。** 每天晚上合并重复的记忆,超过 45 天没用到的记忆不会删除,只是收到后面去。决定和坑这类重要的记忆会保留 120 天。
+```bash
+git clone --single-branch https://github.com/FuJiGraphics/claude-brain.git ~/.claude/skills/brain
+bash ~/.claude/skills/brain/scripts/install.sh
+```
 
-**看得见,也改得了。** 在 brain 应用里,可以看到每个项目各自长大的大脑,用大白话读懂 AI 写的笔记,发现记错了点一下按钮就能纠正。
+然后在你工作的项目文件夹里,对 Claude Code 输入一次 `/claude-brain-register`。这个项目就会开始积累记忆,之后照常使用即可。
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/FuJiGraphics/claude-brain/media/brain-shots-zh.png" alt="brain 应用画面 - 项目的大脑、大白话解释、提问、性格" width="100%">
-</p>
+## 这是怎样的 RAG
 
-## 真的有区别吗
+RAG(检索增强生成)是先搜索所需资料,再放进模型输入的方式。brain 把它精简成了适合编程会话的形式。
 
-我们在一个真实项目里,让 Claude 把同一个功能实现了两次:一次装了 brain,一次不装。模型、需求、起始提交完全相同,再由两个不知道哪一边是 brain 的 Opus 5.5 评审模型打分。
-
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="benchmarks/2026-09-30/score-dark.svg"><img src="benchmarks/2026-09-30/score-light.svg" alt="评审得分" width="720"></picture>
-</p>
-
-| | 案例 1:转盘小游戏 | 案例 2:弹珠台小游戏 |
+| 步骤 | 常见的 RAG | brain |
 |---|---|---|
-| 评审得分(满分 50,2 次评审平均) | **brain 34** / 不装 29 | **brain 30.5** / 不装 22 |
-| 评审的选择 | brain 2 / 2 | brain 2 / 2 |
-| 用时 | 9.9 分钟 / 6.9 分钟 | 13.9 分钟 / 4.7 分钟 |
-| 费用(按 API 价格换算) | $2.98 / $1.96 | $3.37 / $1.12 |
+| 资料 | 按固定长度切分的文档片段 | 从对话中提取的记忆。每条只有一个结论,标题就是结论 |
+| 索引 | 嵌入 + 向量数据库 | 一个 SQLite FTS5 文件。标题、索引行(症状、标识符、同义词)和正文的权重不同 |
+| 查询 | 用户的问题 | 正在进行的工作:文件名、错误码、API 名、最近 6 次工具操作、请求 |
+| 排序 | 向量相似度 | 先看完全匹配的线索,没有时用 RRF 融合 BM25、使用历史和一起打开过的记忆 |
+| 注入 | 靠前片段的全文 | 只有一行结论(约 150 字)。需要依据时由 Claude 打开正文 |
+| 没有把握时 | 仍然放入靠前的结果 | 什么都不放 |
 
-差别来自代码和文档里没有写下来的知识。
+韩语会去掉助词,英语按词干匹配,`PaymentClient` 这样的标识符也会拆成 `payment` 和 `client` 来找。记忆追加在对话之后,因此不会破坏提示词缓存(安装后 7 个会话的缓存命中率为 98.0%)。
 
-- 只在对话里定下的规则:这个项目两个月前在对话中定好表格数据统一用 TSV 交接,仓库里哪里都没写。装了 brain 的一边遵守了这条规则,不装的一边直接改了本地 JSON。
-- 费了很大劲才找到的坑:这样的坑有两个,装了 brain 的一边都避开了,不装的一边两个都踩了。"重新打开缓存的弹窗时不会执行初始化"就是其中之一。
-- 功能应该放在哪里:装了 brain 的一边把管理器、弹窗和结算都接进了现有的活动流程,不装的一边只做了一个独立的小游戏。
+## 基准测试
 
-代价是花了更多时间和钱(时间 1.4 到 3.0 倍,费用 1.5 到 3.0 倍)。多出来的部分大多用在读取和核对记忆上;在案例 2 里,装了 brain 的一边还把现有的活动流程也接了进去,工作范围大了一倍左右。比起用完就扔的脚本,持续几周以上的项目收益更明显。
+### 1. 检索性能:三个公开数据集
 
-<details><summary>测试方法与局限</summary>
+我们用长期记忆检索中常用的 [LongMemEval](https://arxiv.org/abs/2410.10813)(ICLR 2025)和 [LoCoMo](https://aclanthology.org/2024.acl-long.747)(ACL 2024),以及韩语检索任务 [Ko-StrategyQA](https://huggingface.co/datasets/mteb/Ko-StrategyQA)(MTEB)来测量。所有方法使用相同的文档、相同的问题和相同的评分代码。
 
-- 两边的模型都是 Sonnet 5.5,effort medium。
-- 不装的一边用 `claude -p --restricted` 关掉了 CLAUDE.md、自动记忆和用户设置,只能读仓库里的文件。装了 brain 的一边在同样条件下只多了 brain 的钩子和一行记忆说明。我们检查了对话记录,确认记忆只进入了装了 brain 的一边。
-- 评审由两个 Opus 5.5 模型负责,看的是规范、对现有结构的利用、重复、行为是否正确以及完成度。
-- 只有 2 个案例,每个条件各跑 1 次,所以请把它当作初步的信号,而不是统计上确定的结论。同一天做的"只做一次规划"测试(18 个真实任务,3 种模型)中没有质量差异。我们认为一次性的规划很少需要这种上下文知识。
-- 原始数据: [`benchmarks/2026-09-30/results.json`](benchmarks/2026-09-30/results.json)
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="benchmarks/public/recall-zh-dark.svg"><img src="benchmarks/public/recall-zh-light.svg" alt="公开数据集检索性能 - 与下表数值相同" width="780"></picture>
+</p>
 
+| Recall@5 (%) | 所需模型 | LongMemEval-S<br>419 题 | LoCoMo<br>1,535 题 | Ko-StrategyQA<br>592 题 |
+|---|---|---|---|---|
+| BM25,按空格切分(LongMemEval 官方基线) | 无 | 74.2 | 29.4 | 38.7 |
+| BM25,标准预处理(词素、词干) | 无 | 87.6 | 52.9 | 61.9 |
+| **brain** | 无 | **87.6** | **52.5** | **61.9** |
+| multilingual-e5-small | 470MB | 90.2 | 48.5 | 76.2 |
+| bge-m3 | 2.3GB | 89.7 | 45.6 | 81.5 |
+
+- **不用模型,就达到经过标准预处理的 BM25 的水平。** 比 LongMemEval 官方代码的 BM25 基线高 13.4 个百分点,在 LoCoMo 上高 23.1 个百分点,在韩语上高 23.2 个百分点。每次查询耗时 0.4 到 5.3 ms。
+- **与嵌入模型相比,结果因数据而异。** 在两个英语长期记忆数据集上 brain 并不逊色:LoCoMo 上比 e5-small 高 4.0 个百分点,比 bge-m3 高 6.9 个百分点,LongMemEval 上的差距在误差范围内。相反,在韩语百科知识问题(Ko-StrategyQA)上嵌入模型高出 14 到 20 个百分点。当问题和文档用词不同时,语义检索更有优势。
+- 即便如此,brain 仍然不用嵌入模型,因为用真实编程记录比较时收益很小:所需记忆进入前 5 条的比例从 31.8% 升到 34.7%,没有达到事先定下的采用标准(+5 个百分点)。
+
+<details><summary>测量方法、95% 置信区间与局限</summary>
+
+- LongMemEval 移植了官方检索评估代码的评分方式,列出的是依据会话**全部**进入前 5 条的比例(recall_all@5)。按其他工具常用的"至少一个进入"(recall_any@5)计算,brain 为 95.9%。
+- LoCoMo 以对话轮次为单位,去掉了没有答案的问题(类别 5)。Ko-StrategyQA 从 9,251 篇文档中查找。
+- 这些是**检索**性能,不能与其他工具公布的回答准确率相比。
+- 测量时只给 brain 原文,没有给它实际使用时才有的结论标题、索引行和使用历史。
+- 英语词干处理是看到本测试的首次结果之后加入的。加入之前的数值为 LongMemEval 84.0、LoCoMo 44.7、Ko-StrategyQA 61.9。因此两个英语数值可能比在全新数据上略好。
+- 自行测量:先运行 `python3 benchmarks/public/public_eval.py --get`,再运行 `python3 benchmarks/public/public_eval.py`。完整的表格和区间见 [`benchmarks/public`](benchmarks/public)。
 </details>
+
+### 2. 编程任务:有记忆与没有记忆
+
+在一个小型 Python 项目上准备 4 个任务,用 3 个模型(Haiku、Sonnet、Opus)各运行两次,开启和关闭共 48 次。由脚本评分(2026-12-22)。
+
+| 任务 | 没有 brain | 有 brain | 每次费用 |
+|---|---|---|---|
+| 决定只存在于过去对话中的任务(2 个) | 通过 0 / 12 | **通过 12 / 12** | $0.055 → $0.060 |
+| 不需要记忆的任务 | 通过 6 / 6 | 通过 6 / 6 | $0.045 → $0.050 |
+| 保存的记忆已经过时且错误的任务 | 通过 3 / 6 | 通过 4 / 6 | $0.050 → $0.076 |
+
+第一行是特意设计成"没有记忆就解不出来"的任务。它不代表代码质量普遍提高,而是看所需的记忆能否及时想起并被用上。另外两行用来观察副作用:不需要记忆时没有影响结果,记忆过时时通过数也没有减少,不过为了核实过时的记忆,费用增加了 50%。原始数据:[`coding-ab.json`](benchmarks/2026-12-22/coding-ab.json)
+
+<details><summary>在真实项目中把同一功能做两遍的结果(2026-09-30,2 例)</summary>
+
+模型(Sonnet 5.5)、请求和起始提交都相同,一次用 brain,一次不用。两个 Opus 5.5 评审模型在不知道哪一方是哪一方的情况下评分。
+
+| | 案例 1:转盘小游戏 | 案例 2:弹珠小游戏 |
+|---|---|---|
+| 评审分数(满分 50,两次平均) | **brain 34** / 不用 29 | **brain 30.5** / 不用 22 |
+| 用时 | 9.9 分钟 / 6.9 分钟 | 13.9 分钟 / 4.7 分钟 |
+| 费用(按 API 价格) | $2.98 / $1.96 | $3.37 / $1.12 |
+
+差异来自代码和文档里都没有的知识。使用 brain 的一方遵守了两个月前在对话中定下的规则(表格数据以 TSV 交付),并避开了两个已知的坑。代价是时间为 1.4 到 3.0 倍,费用为 1.5 到 3.0 倍。只有 2 例,请当作早期信号看待。原始数据:[`results.json`](benchmarks/2026-09-30/results.json)
+</details>
+
+### 3. 会用多少 token
+
+**brain 不是节省 token 的工具。** 它会多用一点 token,换来不再重复同样的解释和同样的错误。
+
+| 测量项 | 数值 |
+|---|---|
+| 会话所用 token 中记忆的占比 | 中位数 5.6%,约 25,000 token(作者 14 天,211 个会话) |
+| 上述 48 次测试的费用差 | 合计 $1.23 → $1.47(+19%) |
+| 负责积累记忆的后台代理 | 约占全部 token 的 1.2%(作者 7 天) |
+| 如果把记忆全部放进去 | 881 条记忆约 179 万 token,上下文放不下 |
+
+在会话中也能随时看到本次会话用了多少 token,以及记忆占了多少(见下面的[会话内的记忆面板](#panel))。
+
+### 4. 用真实工作记录测量
+
+重放作者最近 30 天的对话记录测得(2026-12-22)。对话记录不公开,但测量代码在 [`benchmarks/replay`](benchmarks/replay),可以用自己的记录测量。
+
+| 测量项 | 数值 |
+|---|---|
+| 想起的记忆与当前工作相关的比例(455 条,由 Haiku 判断) | 请求 87%,排序检索 78%,命令 78%,读取文件 70%,编辑 61%,错误 52% |
+| 所需记忆进入排序前 10 条的比例(505 例) | 47.7% |
+| 每次钩子耗时 | 中位数 68ms,95% 在 119ms 以内 |
+| 会话打开的记忆中,brain 事先已经想起的比例 | 20.3%(未达到 25% 的目标) |
+
+相关比例是用加入英语词干处理之前的版本判断的。加入之后,想起的记忆有 91% 相同。
 
 ## 和其他方法有什么不同
 
@@ -97,66 +153,56 @@ bash ~/.claude/skills/brain/scripts/install.sh
 | [Mem0 MCP](https://docs.mem0.ai/platform/mem0-mcp) | 代理调用 `add_memory` | 需要代理主动搜索 | 开源版只会添加 | 云端或自托管 |
 | [Basic Memory](https://github.com/basicmachines-co/basic-memory) | 代理通过 MCP 写笔记 | 需要代理主动搜索 | 手动 | 本地 Markdown |
 | [MCP memory 服务器](https://github.com/modelcontextprotocol/servers/tree/main/src/memory) | 代理创建实体 | 需要代理读取或搜索 | 无 | 本地 JSONL |
+
+<details><summary>其他编辑器的记忆功能(Cline、Cursor、Windsurf、Copilot)</summary>
+
+| | 谁来写记忆 | 怎样被想起 | 整理与遗忘 | 存放位置 |
+|---|---|---|---|---|
 | [Cline Memory Bank](https://docs.cline.bot/customization/memory-bank) | 说 "update memory bank" 时由 Cline | 每次任务读取全部文件 | 无 | 项目 Markdown |
 | [Cursor rules](https://cursor.com/docs/context/rules) | 用户(自动记忆在 2.1 中移除) | 始终、按描述、按 glob | 无 | 项目、控制台 |
 | [Windsurf memories](https://docs.devin.ai/desktop/cascade/memories) | Cascade 自动写 | Cascade 判断相关时 | 文档中没有 | 本地 |
 | [Copilot Memory](https://docs.github.com/en/copilot/concepts/agents/copilot-memory) | Copilot,并附上引用依据 | 使用前用当前分支验证 | 28 天不用即过期 | GitHub 服务器 |
+</details>
 
-该选哪一个?每个会话都需要的少数几条规则,最适合放在 `CLAUDE.md` 里。brain 在旁边负责那些很难全写进 `CLAUDE.md` 的成百上千个小坑和小决定。如果需要多个工具或多个人共用一份记忆,Mem0、Basic Memory 这类 MCP 记忆会更合适。brain 只在一台机器上、只配合 Claude Code 工作。
+- **每个会话都需要的少数几条规则**:最适合放在 `CLAUDE.md`,请与 brain 一起使用。
+- **很难全部写下来的成百上千个坑和决定**:由 brain 负责。
+- **多个工具或多个人共用的记忆**:Mem0、Basic Memory 更合适。brain 只在一台机器上、只配合 Claude Code 工作。
 
-## brain 应用
+<a name="panel"></a>
+## 会话内的记忆面板
 
-输入 `/claude-brain-app`,会弹出一个手机形状的小窗口。它以 Chrome 或 Edge 的应用模式运行,这台电脑以外无法访问。在 macOS 上,如果窗口已经打开,再次输入命令不会再开新窗口,而是把那个窗口切到最前面。第一次可能会弹出 macOS 的提示,询问是否允许控制 Google Chrome。
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/FuJiGraphics/claude-brain/media/zh-home.png" alt="brain 应用首页" width="300">
-  &nbsp;
-  <img src="https://raw.githubusercontent.com/FuJiGraphics/claude-brain/media/zh-persona.png" alt="设定性格" width="300">
-</p>
-
-- 每个项目各自长大的大脑:随着记忆增多,会从蛋长成宝宝、小朋友、大人,直到贤者。心情会随脑袋重量、海马的失败、睡眠和学习等真实状态而变化。
-- 气泡:用几个词展示这个大脑最看重的话题。点一下就能把相关记忆集中查看。
-- 大白话解释:AI 写的笔记又短又硬,不好读。打开一条记忆,会先看到一句话总结、为什么记住、什么时候会想起,以及难懂词语的解释。
-- 反馈:每条记忆都附有一个问题,比如"现在还是用 release 脚本部署吗?"。在"对,没错""变了""很重要""不再需要"中选一个,反馈会先放进邮箱,在邮箱里点"一次性发给海马"就会交给海马。处理完成后应用会提醒你。
-- 提问:可以和项目的大脑聊天。它只根据自己的记忆回答,并列出用作依据的记忆。
-- 喂食和大脑整理:可以直接告诉它一定要记住的事,也可以在脑袋变重时交给海马整理。整理不是靠删除记忆来腾出空间,而是压缩过重的索引并按主题拆分,让每个索引都降到上限的 70% 以下。
-- 海马日志:可以看到海马正在做的任务和等待中的任务。可以让它完成当前任务后停止,也可以一次清空所有等待中的任务。清空的任务不会被删除,而是移到旁边的文件夹。
-- 还不认识的项目:列出最近用 Claude Code 工作过、但还没登记的文件夹。点"养育",一两分钟内就会长出这个项目的大脑。
-- 沉睡的记忆和归档:长期不用而收起的记忆在记忆本的"沉睡的记忆"里,海马整理时放下的记忆在"归档"里。归档里的记忆需要时可以找回。
-- 休息:可以只让某个项目里的 brain 暂时休息。
-- 用量和备份:在设置里可以查看 brain 本周用了多少 Claude 用量,也可以把记忆备份成一个 zip。
-
-应用不会直接修改记忆文件。喂食、反馈和整理请求都会进入海马的任务队列,所以修改记忆文件的始终只有海马。
-
-### 会话内的记忆面板
-
-在 Claude Code 会话里也能查看 brain,并随时开关。安装后,新会话的输入框上方会显示两行。终端和 Claude 桌面应用的 Code 标签页使用同样的界面。
+安装后,新会话的输入框上方会显示两行。终端和 Claude 桌面应用的 Code 标签页使用同样的界面。
 
 ```
 记忆已开启 - shop 128 个 - 本次会话 443k 词元,记忆占 25k (5.6%)        [ 关闭 ] [ 面板 ]
 刚想起的记忆 +118 词元: 支付重试会复用幂等键
 ```
 
-- **关闭、开启**: 点击后立即生效。对正在休息的项目,[开启] 只唤醒该项目。
-- **词元**: 始终显示本次会话的用量(新输入 + 输出)和其中记忆所占的部分,每次想起记忆时显示该记忆的词元数。记忆所占部分按字数估算。统计本身不消耗词元。
-- **面板**: 显示词元明细(起始地图、想起的记忆、Claude 打开的记忆)。可以分别开关全部、这个项目、提交请求时的回忆。点击本次会话想起的记忆可查看正文,还能搜索记忆,查看海马状态、上次夜间整理和 7 天用量。也可以用 `/brain-panel` 打开。
-- 需要支持插件界面的 Claude Code(已在 2.1.354 上确认)。不支持的版本会在安装时跳过,其他功能照常工作。不需要的话,请用 `install.sh --no-panel` 安装。
+- **关闭、开启**:点击后立即生效。对正在休息的项目,[开启] 只唤醒该项目。
+- **词元(token)**:始终显示本次会话的用量(新输入 + 输出)和记忆所占的部分,每次想起记忆时显示该记忆的词元数。记忆所占部分按字数估算,统计本身不消耗词元。
+- **面板**:显示本次会话想起的记忆及其正文、记忆搜索、词元明细、海马状态和 7 天用量。也可以用 `/brain-panel` 打开。
+- 需要支持插件界面的 Claude Code(已在 2.1.354 上确认)。只在这台电脑上运行的会话中显示,云端会话中不显示。不需要的话,请用 `install.sh --no-panel` 安装。
 
-### 工作性格
+## brain 应用
 
-可以为每个项目设定 Claude 的工作方式。从松鼠(快速)、猫头鹰(先计划再确认)、猫(提问和建议)、乌龟(慢但准确)中选一个,也可以自己把倾向连接到不同的情境上。
+输入 `/claude-brain-app` 会打开一个手机形状的小窗口。这台电脑以外无法访问。
 
-| 强度 | 会发生什么 |
-|---|---|
-| 轻 | 会话开始时用一句话告诉它 |
-| 普通 | 另外,每次请求时用一行提醒 |
-| 一定! 🔒 | 另外,由钩子直接把关:在 `rm -rf`、`push --force`、`reset --hard`、部署等命令之前先问你;如果没有构建或测试就想结束,会被退回一次 |
+<p align="center">
+  <img src="https://raw.githubusercontent.com/FuJiGraphics/claude-brain/media/brain-shots-zh.png" alt="brain 应用画面 - 项目的大脑、大白话解释、提问" width="100%">
+</p>
 
-预览里显示的句子,就是 Claude 实际收到的句子。
+- **大白话解释**:把 AI 写的简短笔记讲成一句话摘要、为什么记住、什么时候想起。
+- **反馈**:点"对,没错"、"变了"、"很重要"、"不再需要"中的一个,再从信箱寄出,海马核实后会修改。
+- **提问**:只根据项目的记忆回答,并附上所依据的记忆。
+- **喂食、大脑整理**:直接告诉它必须记住的内容,或者让它整理变重的索引。
+- **会成长的大脑**:记忆越多,就会从蛋长成宝宝、小朋友、大人、贤者。
+- **其他**:海马日志、沉睡的记忆和归档、按项目休息、本周用量、备份。
+
+应用不会直接修改记忆文件。所有请求都会进入海马的任务队列,修改记忆文件的只有海马。
 
 ## 命令
 
-大多数命令由钩子直接处理,不消耗 token。结果会以你设置的语言显示。
+大多数命令由钩子直接处理,不消耗 token。
 
 | 命令 | 作用 |
 |---|---|
@@ -164,49 +210,50 @@ bash ~/.claude/skills/brain/scripts/install.sh
 | `/claude-brain-status` | 开关状态、海马的任务与失败、上次夜间整理、最近的回忆、本周用量 |
 | `/claude-brain-register` | 立即登记当前项目 |
 | `/claude-brain-on`、`/claude-brain-off` | 开启或关闭 brain。后面加 `here` 只对当前项目生效 |
-| `/claude-brain-config [default\|eco\|quality]` | 选择海马的模型:Sonnet medium / Sonnet low / Opus high。也可以用 `lang zh` 这样切换语言 |
-| `/claude-brain-model`、`/claude-brain-effort` | 分别设置海马的模型和 effort |
 | `/claude-brain-remember <内容>` | 直接告诉它要记住的内容 |
 | `/claude-brain-recall <名称>...` | 按文件、符号、API、错误或症状查找记忆 |
+
+<details><summary>其余命令</summary>
+
+| 命令 | 作用 |
+|---|---|
+| `/claude-brain-config [default\|eco\|quality]` | 选择海马的模型:Sonnet medium / Sonnet low / Opus high。也可以用 `lang zh` 这样切换语言 |
+| `/claude-brain-model`、`/claude-brain-effort` | 分别设置海马的模型和 effort |
 | `/claude-brain-sleep` | 立即运行夜间整理 |
 | `/claude-brain-results` | 查看海马做了什么 |
 | `/claude-brain-stop` | 当前任务完成后停止海马 |
 | `/claude-brain-update` | 获取新版本(记忆保持不变) |
-| `/claude-brain-backup` | 把记忆和性格备份成一个 zip |
+| `/claude-brain-backup` | 把记忆备份成一个 zip |
 | `/claude-brain-run-bench [low\|medium\|high] [recall\|encode]` | 在干净环境中运行回忆和存储基准测试,报告放在桌面(几十分钟) |
+</details>
 
 ## 费用与隐私
 
-- 回忆不会另外调用 API。不过会给上下文增加一些内容:会话开始时的项目记忆地图(最多约 6,000 字),以及工作中想起的每条记忆的一行结论(每个会话上限 9,000 字)。重放作者的 258 份对话记录,会话开始时的地图平均约 3,700 字,工作中的回忆平均约 2,900 字(2026-12-22)。每次钩子耗时的中位数为 55ms,95% 在 92ms 以内。
-- 海马会使用你的 Claude 用量。每个任务运行一次 `claude -p`(默认 Sonnet 5.5,effort medium)。在演示用的记忆库上测得:记录一次 0.06 到 0.13 美元,整理一次 0.05 到 0.11 美元(按 API 价格)。真实项目的记忆越多,费用会稍高一些。想省一点的话,可以试试 `/claude-brain-config eco`。
-- 应用的 AI 功能(气泡、大白话解释、提问)会调用 Claude Haiku,每次约 0.002 到 0.004 美元。解释会缓存起来。
-- 用了多少,随时可以在 `/claude-brain-status` 和应用设置的"用量"里查看。如果你用的是 Pro 或 Max 订阅,这个金额是用量的参考,不是实际收费。
-- 记忆文件只保存在这台电脑上。不过 Claude 会话、海马和应用调用 Claude 时,相关的记忆内容会放进提示词发送到 Anthropic API。海马在需要核实时可能会搜索或读取网页(WebFetch、WebSearch)。此外每天检查一次新版本(`git fetch`),不需要的话在 `~/.claude/skills/brain/.active/config` 里写上 `update_check=0` 即可。应用只监听 `127.0.0.1`,每次启动都会换一个新的令牌。
-- 海马不经确认提示直接运行,因为后台任务没有人可以确认。作为代价,git 写操作、`rm`、`sudo`、修改设置文件和其他技能都被拒绝规则挡住了。详见下面的[海马的权限](#hippocampus-permissions)。
+- **回忆**:不会另外调用 API。会话开始时加入项目记忆地图(平均约 3,700 字),工作中加入记忆的一行结论(每个会话平均约 2,900 字,上限 9,000 字)。
+- **积累**:海马每个任务运行一次 `claude -p`(默认 Sonnet 5.5,effort medium)。在演示用的记忆库上每个任务为 0.05 到 0.13 美元(按 API 价格)。用 `/claude-brain-config eco` 可以减少。
+- **应用的 AI 功能**:调用 Claude Haiku,每次约 0.002 到 0.004 美元。
+- 如果你用的是 Pro 或 Max 订阅,这些金额是用量的参考,不是收费。用了多少可以在 `/claude-brain-status` 查看。
+- **隐私**:记忆文件只保存在这台电脑上。不过 Claude 会话、海马和应用调用 Claude 时,相关的记忆内容会放进提示词发送到 Anthropic API。海马在需要核实时可能会搜索或读取网页。每天检查一次新版本(`git fetch`),在 `~/.claude/skills/brain/.active/config` 里写上 `update_check=0` 即可关闭。
+- **权限**:海马不经确认提示直接运行。git 写操作、`rm`、`sudo` 和修改设置文件都被拒绝规则挡住。详见[海马的权限](#hippocampus-permissions)。
 
-## 安装、更新与备份
+## 安装会做什么、更新、备份
 
-```bash
-git clone --single-branch https://github.com/FuJiGraphics/claude-brain.git ~/.claude/skills/brain
-bash ~/.claude/skills/brain/scripts/install.sh
-```
+在 Windows 上请用 Git Bash 安装。重复运行结果也一样,修改过的设置文件会备份为 `<文件>.brain-bak-<时间>`。
 
-在 Windows 上,请在 Git Bash(Claude Code 使用的 shell)中运行同样两行。安装重复运行结果也一样,修改过的设置文件会备份为 `<文件>.brain-bak-<时间>`。安装会做这些事:
-
-1. 在 `~/.claude/settings.json` 中注册 brain 的钩子,不会动其他钩子。brain 的钩子在任何情况下都以正常的退出码结束,所以只要没有把性格设为"一定!",brain 就不会挡住工具调用。
-2. 在 Claude Code 状态栏末尾加上 `[BRAIN]` 标记,原来的状态栏保持不变。
-3. 在 `~/.claude/CLAUDE.md` 中加一行,说明 `[记忆]` 消息是什么。测试发现没有这一行时,Claude 会把记忆当成来历不明的文字而忽略。
+1. 在 `~/.claude/settings.json` 中注册 brain 的钩子,不会动其他钩子。brain 的钩子不会挡住工具调用。
+2. 在状态栏末尾加上 `[BRAIN]` 标记,原来的状态栏保持不变。
+3. 在 `~/.claude/CLAUDE.md` 中加一行,说明 `[记忆]` 消息是什么。没有这一行时,Claude 会把记忆当成来历不明的文字而忽略。
 4. 安排每天 04:30 运行夜间整理(macOS 用 launchd,Windows 用任务计划程序)。Linux 请自己把 `scripts/sleep.sh` 加到 cron。
 5. 创建 `/claude-brain-*` 命令,并根据系统语言设置语言。
-6. 把这个仓库登记为插件市场,并在用户范围安装记忆面板(`brain-panel`)。
+6. 把记忆面板(`brain-panel`)安装为 Claude Code 插件。
 
-### 登记项目
+**登记项目**:brain 只在登记过的项目中工作。最近 7 天内有 3 个以上会话、10 个以上请求的 git 文件夹,每晚会自动登记一个。想马上开始,请输入 `/claude-brain-register`。
 
-brain 只在登记过的项目里工作。最近 7 天内有 3 个以上会话、10 个以上请求的 git 文件夹,每晚会自动登记一个。想马上开始的话,在那个文件夹里输入 `/claude-brain-register`,或者在应用首页的"还不认识的项目"里点"养育"。
+**更新**:`/claude-brain-update` 会获取新版本并重新运行安装。如果有你自己改过的文件,它不会覆盖,而是停下来告诉你。
 
-### 更新
+**备份与迁移**:`/claude-brain-backup` 把记忆打包成一个 zip,保存在 `~/Downloads`。在新电脑上安装 brain 后,运行 `bash ~/.claude/skills/brain/scripts/backup.sh restore <zip 路径>`。那台电脑上原有的记忆会移到 `.active/before-restore-<时间>/`。
 
-输入 `/claude-brain-update`,会获取新版本并重新运行安装。如果有手动改过的文件,它会停下来告诉你,而不是覆盖。有新版本时,应用首页和 `/claude-brain-status` 会显示提示。
+**卸载**:`bash ~/.claude/skills/brain/scripts/install.sh --uninstall` 会移除钩子、状态栏标记、CLAUDE.md 中的一行、命令和夜间整理计划,并停止海马。在你删除文件夹之前,记忆会一直保留。
 
 <details><summary>2026 年 10 月 5 日之前安装的(只需一次)</summary>
 
@@ -223,39 +270,32 @@ bash scripts/install.sh
 之后用 `/claude-brain-update` 更新就可以了。
 </details>
 
-### 备份和换电脑
-
-用 `/claude-brain-backup`(或应用设置里的备份)可以把记忆和性格打包成一个 zip,保存在 `~/Downloads`。在新电脑上安装 brain 后,运行 `bash ~/.claude/skills/brain/scripts/backup.sh restore <zip 路径>` 即可。那台电脑上原有的记忆会先移到 `.active/before-restore-<时间>/` 再替换;如果用户名不同导致主文件夹路径变了,项目路径也会一并改好。海马正在工作时不会恢复,这时请先用 `/claude-brain-stop` 让它停下。
-
-### 卸载
-
-`bash ~/.claude/skills/brain/scripts/install.sh --uninstall` 会移除钩子、状态栏标记、CLAUDE.md 里的那一行、命令文件和夜间整理计划,并停止海马。记忆会一直保留,直到你删除文件夹。
-
 ## 常见问题
 
-**只用 `CLAUDE.md` 不够吗?** 对于每个会话都需要的几条规则,`CLAUDE.md` 是最好的地方。不过它每次都会整个载入,需要人来写,也不会自己整理。brain 负责那些很难全写进 `CLAUDE.md` 的成百上千个小坑和小决定,并且只拿出和当前文件或错误相关的那几条。
+**只用 `CLAUDE.md` 不够吗?** 对少数几条规则来说它最合适。但它每次都整个载入,要人自己写,也不会自行整理。brain 只取出与当前文件或错误有关的内容。
 
-**Claude Code 的自动记忆要开着吗?** 建议在 `~/.claude/settings.json` 里加上 `"autoMemoryEnabled": false` 关掉它。自动记忆没有纠错的机制,而且每个会话都会载入,旧笔记可能会和 brain 的新记忆冲突。已有的笔记可以用 `python3 ~/.claude/skills/brain/scripts/import_memory.py` 交给海马。海马会去掉重复和过时的内容,原文件保持不变。
+**Claude Code 的自动记忆可以开着吗?** 建议在 `~/.claude/settings.json` 中加入 `"autoMemoryEnabled": false` 关闭它,因为过时的笔记可能与 brain 的新记忆冲突。已有的笔记可以用 `python3 ~/.claude/skills/brain/scripts/import_memory.py` 交给海马,海马会过滤重复和过时的内容,原文件保持不变。
 
-**记忆错了怎么办?** 在应用里打开那条记忆,点"变了",写下现在的情况,再从邮箱发出去。海马核实后会修改。每条记忆都带有确认日期,和现在的代码不一致时,永远以现在的代码为准。
+**记忆错了怎么办?** 在应用里打开那条记忆,点"变了",写下现在的情况,再从信箱寄出。每条记忆都带有核实日期,与当前代码不一致时始终以当前代码为准。
 
-**记忆会不会无限增长?** 每晚会合并重复的记忆,把长期不用的收起来。收起来的记忆仍然可以搜索到。应用里的"脑袋重量"会告诉你什么时候该整理了。
+**记忆会不会无限增长?** 每晚合并重复的记忆,45 天(决定和坑为 120 天)没有使用的记忆会被收起。不会删除,收起的记忆仍然可以搜索到。
 
-**只想在某个项目里关掉。** 在那个文件夹里输入 `/claude-brain-off here`,或者在应用的项目页面打开"在这个项目中休息"。记忆会原样保留。
+**只想在某个项目里关闭。** 在那个文件夹里输入 `/claude-brain-off here`,或者在面板里关闭。记忆保持不变。
 
-**团队可以共用吗?** 目前还不行。记忆存放在每台机器上。可以用备份 zip 转移,但并不是为多人同时写入而设计的。
+**团队可以共用吗?** 目前还不行。记忆分别保存在每台机器上。
 
-**Cursor 或 Codex 能用吗?** 很遗憾不能。它是基于 Claude Code 的钩子运行的。
+**在 Cursor 或 Codex 里能用吗?** 不能。它建立在 Claude Code 的钩子之上。
 
-**支持哪些语言?** 应用、命令结果、安装提示、会话中的文字和性格支持中文、英文、韩文和日文。记忆会以对话所用的语言积累,纠正、决定这类信号四种语言都能识别。可以在应用设置里切换,也可以用 `/claude-brain-config lang zh` 这样的命令。
+**支持哪些语言?** 应用、命令结果、安装提示和会话中的文字支持中文、英文、韩文和日文。记忆以对话所用的语言积累。可以用 `/claude-brain-config lang en` 这样的命令切换语言。
 
-**能看到会话里放进了什么吗?** `/claude-brain-status` 会显示最近 24 小时回忆的次数和字数,`~/.claude/skills/brain/.active/recall.log` 里保留了全部记录。
+**能看到会话里放入了什么吗?** 可以在面板和 `/claude-brain-status` 中查看,`~/.claude/skills/brain/.active/recall.log` 保留全部记录。
 
 ## 需要了解的地方
 
 - 测量来自一个人的项目(macOS,主要是 Unity/C# 和 VS Code 扩展)。错误按各语言的格式表识别(tsc、MSVC、C#、gcc、clang、swift、javac、Rust、Go、Python、Node、vitest、jest、Java、Kotlin、Ruby、PHP);加了 `| tail` 而以退出码 0 结束的命令,只要输出符合这些格式也算作错误。按打开或修改的文件名回忆的部分与语言无关;命令中的文件能识别常见语言的源码和配置文件扩展名。API 名能识别像 `PaymentClient.Charge(` 这样以大写字母开头的点号写法,以及正在修改的代码里像 `chargeCard(`、`charge_card(`、`Vec::with_capacity(`、`http.HandleFunc(` 这样由两个以上单词组成的函数名。像 `charge.ts` 这样只由一个常见英文单词构成的文件名,只有当这个词出现在项目或技术栈记忆的文件名或标题中时才作为线索。
 - Windows 支持目前是测试版。路径、钩子、任务计划程序和应用都已移植并检查过,但还没在真实的 Windows 机器上充分使用。遇到问题的话,欢迎提 Issue 告诉我们。
-- 在依赖上下文的工作中,会多花时间和 token(请参考上面的测试)。
+- 搜索需要词语匹配。用与记忆完全不同的词来问,可能找不到(见上面的 Ko-StrategyQA 结果)。
+- 会多用一些时间和 token。比起一次性的脚本,在持续数周以上的项目中收益更大。
 - 海马是在你电脑上无人监督运行的代理。虽然设有拒绝规则,如果你不放心,可以把 `scripts/hippocampus-perm.mode` 改成 `acceptEdits`。不过这样海马就无法写入记忆文件,brain 也就不再学习新东西(回忆照常可用)。
 
 ## 工作原理
@@ -282,7 +322,7 @@ Claude Code 本来就会保存的对话记录,充当了短期记忆。同一段�
 
 <details><summary><b>回忆 - thalamus</b></summary>
 
-钩子挂在 SessionStart、UserPromptSubmit、PreToolUse(Edit、Write、MultiEdit、NotebookEdit、Bash、AskUserQuestion)、PostToolUse(Read、Bash)、PostToolUseFailure(Bash)、SubagentStart、Stop、PreCompact、SessionEnd 上,只在 `cortex/registry.md` 登记过的项目里生效。
+钩子挂在 SessionStart、UserPromptSubmit、PreToolUse(Edit、Write、MultiEdit、NotebookEdit、Bash)、PostToolUse(Read、Bash)、PostToolUseFailure(Bash)、SubagentStart、Stop、PreCompact、SessionEnd 上,只在 `cortex/registry.md` 登记过的项目里生效。
 
 | 钩子事件 | 线索 |
 |---|---|
@@ -349,7 +389,7 @@ brain/
 ├── SKILL.md, commands/        # 控制面板、/claude-brain-* 命令模板
 ├── agents/hippocampus.md      # 海马的指南
 ├── scripts/                   # thalamus.py(钩子)、ranker.py, nbsearch.py(搜索)、hippocampus-*.sh、sleep.sh、install.sh、
-│                              # update.py、backup.py、register.py、persona.py、lang.py、cli_i18n.py、plat.py …
+│                              # update.py、backup.py、register.py、stem.py(英语词干)、lang.py、cli_i18n.py、plat.py …
 ├── mods/brain-panel/          # 会话内的记忆面板 (Claude Code 插件,后端是 scripts/panel.py)
 ├── editor/                    # brain 应用 (server.py + web/)
 ├── seed/cortex/               # 首次安装时使用的记忆库骨架
