@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""README 스크린샷 - 데모 서버에 뜬 앱을 헤드리스 Chrome 으로 장면마다 찍고, 네 장을 한 장으로 묶는다.
+"""README 스크린샷 - 데모 서버에 뜬 앱을 헤드리스 Chrome 으로 장면마다 찍고, 세 장을 한 장으로 묶는다.
 사용: shoot.py <앱 주소(?t=토큰)> <출력 폴더> <언어>
   → <출력>/<언어>-home.png, -brain.png, -explain.png, -ask.png (폰 화면 450x900, 2배 해상도)
   → <출력>/brain-shots-<언어>.png (뇌, 쉬운 말, 물어보기 세 장과 설명 글을 가로로 묶은 것 - README 맨 위에 쓴다)
@@ -125,7 +125,7 @@ def main():
         gal = os.path.join(out, '.gallery-%s.html' % lang)
         with open(gal, 'w', encoding='utf-8') as f:
             f.write(page_html)
-        ws.call('Emulation.setDeviceMetricsOverride', {'width': 1484, 'height': 800, 'deviceScaleFactor': 1.5, 'mobile': False})
+        ws.call('Emulation.setDeviceMetricsOverride', {'width': 1126, 'height': 800, 'deviceScaleFactor': 1.5, 'mobile': False})
         ws.call('Page.navigate', {'url': 'file://' + gal})
         until(ws, "[...document.images].every(i => i.complete)", 15)
         time.sleep(0.8)

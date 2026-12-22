@@ -303,7 +303,6 @@ def hook_one(f):
             c['error:' + e.__class__.__name__] += 1
         finally:
             sys.stdout = so
-            T._GATE.clear()
         if ev == 'PreToolUse':
             c['calls'] += 1
         for r in recs:
