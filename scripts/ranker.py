@@ -6,7 +6,7 @@
   title  파일 이름의 낱말과 제목(결론 한 문장)        가중 3
   line   그 기억을 가리키는 색인 줄(해마가 쓴 증상, 식별자, 동의어 - 기억에 붙은 문맥이다)   가중 2
   body   본문                                          가중 1
-낱말: 한국어는 조사를 뗀 어간과 두 글자 조각(#가나), 식별자는 통째와 camelCase, _ 조각. 색인과 질의를 같은 규칙으로 자른다.
+낱말: 한국어는 조사를 뗀 어간과 두 글자 조각(#가나), 식별자는 통째와 camelCase, _ 조각, 영어는 원형과 어간(stem.py)을 함께 넣고 어간은 문장 검색만 쓴다. 색인과 질의를 같은 규칙으로 자른다.
 갱신: 바뀐 파일(수정 시각, 크기)만 다시 넣는다. 훅은 CHECK_SEC 에 한 번만 파일을 훑는다.
 순위: 질의마다 BM25 순위를 내고, 사용 이력(최근에 열린 기억), 함께 열린 기억(같은 세션에서 연 짝)의 순위와 RRF 로 합친다.
 기권: 순위는 늘 무언가를 내놓는다. 믿을 만한지는 confidence 가 따로 본다 - 제목과 색인 줄에 드문 낱말이 얼마나 맞았나.
@@ -25,8 +25,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import nbsearch as ns  # noqa: E402
+from stem import stem  # noqa: E402
 
-VERSION = '3'           # 색인 형식 - 자르는 규칙이나 칸을 바꾸면 올린다(다시 만든다)
+VERSION = '5'           # 색인 형식 - 자르는 규칙이나 칸을 바꾸면 올린다(다시 만든다)
 WEIGHT = (3.0, 2.0, 1.0)
 RRF_K = 8               # 순위 융합 상수 - 작을수록 앞 순위를 더 믿는다
 CHECK_SEC = 60          # 훅이 바뀐 파일을 다시 훑는 최소 간격(초)
@@ -41,10 +42,15 @@ STOP = frozenset('the a an and or of to in on for is are was were be by at as it
                  'you your we our they i me my he she file files code run line name path use used using new old set get add all one two first last '
                  'when what how why which who user test check read edit write bash python python3 sed grep cat echo head tail json true false none null '
                  'src assets cs py js ts md sh txt users desktop http https www com'.split())
+# 질의에서 빼는 영어 기능어 - 기억이 적은 저장소에서는 이런 낱말도 드물어 보여 순위를 흔든다
+ASK = frozenset('a an the and or but if of to in on at by for from with as is are was were be been being am it its this that these those there here '
+                'i me my mine we us our you your he him his she her they them their do does did doing done have has had having can could will would '
+                'shall should may might must not no nor so than then too very just what which who whom whose when where why how'.split())
+ASK |= frozenset('~' + stem(w) for w in ASK)
 
 
-def tokens(text, grams=True):
-    """[글 → 색인 낱말] 색인과 질의가 같은 함수를 쓴다"""
+def tokens(text, grams=True, stems=False):
+    """[글 → 색인 낱말] 색인과 질의가 같은 함수를 쓴다. stems 면 영어 낱말마다 어간(~pay)을 함께 낸다"""
     out = []
     for w in WORD_RE.findall(ns.nfc(text)):
         c = w[0]
@@ -60,9 +66,13 @@ def tokens(text, grams=True):
             lw = w.lower().strip('_')
             if lw:
                 out.append(lw)
+                if stems and lw.isalpha() and len(lw) > 2:
+                    out.append('~' + stem(lw))
             parts = [x.lower() for y in w.split('_') for x in CAMEL_RE.findall(y)]
             if len(parts) > 1:
                 out += [x for x in parts if len(x) > 2]
+                if stems:
+                    out += ['~' + stem(x) for x in parts if len(x) > 2 and x.isalpha()]
     return out
 
 
@@ -143,7 +153,7 @@ class Ranker(object):
             for t in ('ft_v', 'ft', 'doc', 'opens', 'shown'):
                 c.execute('DROP TABLE IF EXISTS ' + t)
             c.execute('DELETE FROM meta')
-            c.execute("CREATE VIRTUAL TABLE ft USING fts5(title, line, body, content='', contentless_delete=1, tokenize=\"unicode61 remove_diacritics 0 tokenchars '#_'\")")
+            c.execute("CREATE VIRTUAL TABLE ft USING fts5(title, line, body, content='', contentless_delete=1, tokenize=\"unicode61 remove_diacritics 0 tokenchars '#_~'\")")
             c.execute("CREATE VIRTUAL TABLE ft_v USING fts5vocab(ft, 'row')")
             c.execute('CREATE TABLE doc(id INTEGER PRIMARY KEY, rel TEXT UNIQUE, layer TEXT, sig TEXT, title TEXT, head TEXT, main INTEGER)')
             c.execute('CREATE TABLE opens(sid TEXT, rel TEXT, t INTEGER, PRIMARY KEY(sid, rel)) WITHOUT ROWID')
@@ -262,7 +272,7 @@ class Ranker(object):
                             (r, layer_of(r), docs[r], title, head, 1 if line else 0))
             slug = os.path.basename(r)[:-3].replace('-', ' ')
             c.execute('INSERT INTO ft(rowid, title, line, body) VALUES(?,?,?,?)',
-                      (cur.lastrowid, ' '.join(tokens(slug + ' ' + title)), ' '.join(tokens(line)), ' '.join(tokens(t[:BODY_CHARS]))))
+                      (cur.lastrowid, ' '.join(tokens(slug + ' ' + title, stems=True)), ' '.join(tokens(line, stems=True)), ' '.join(tokens(t[:BODY_CHARS], stems=True))))
         c.execute("INSERT OR REPLACE INTO meta VALUES('index_sig', ?)", (json.dumps(new_ix),))
 
     @staticmethod
@@ -309,10 +319,12 @@ class Ranker(object):
             v = self._idf[w] = math.log(1 + (self.n - d + .5) / (d + .5)) if d else 0.0
         return v
 
-    def terms(self, text):
-        ws = []
-        for w in tokens(text):
-            if w not in ws:
+    def terms(self, text, stems=False):
+        ws, words = [], tokens(text, stems=stems)
+        if stems:   # 문장 질의는 영어 낱말을 어간으로만 찾는다 (원형까지 넣으면 같은 낱말을 두 번 센다)
+            words = [w for w in words if '~' + stem(w) not in words]
+        for w in words:
+            if w not in ws and w not in ASK:
                 ws.append(w)
         ws = [w for w in ws if self.idf(w) > 0.35]
         if len(ws) > MAX_TERMS:
@@ -320,9 +332,9 @@ class Ranker(object):
             ws = [w for w in ws if w in keep]
         return ws
 
-    def bm25(self, text, layers, limit=60, cols=None, skip=()):
-        """[질의 하나의 순위] [(기억, 점수)]"""
-        ws = self.terms(text)
+    def bm25(self, text, layers, limit=60, cols=None, skip=(), stems=False):
+        """[질의 하나의 순위] [(기억, 점수)]. stems 는 사람이 쓴 문장에만 켠다 - 도구 단계에는 식별자가 많아 어간으로 뭉치면 순위가 나빠진다(실제 작업 505건, 상위 10개 47.3% → 45.0%)"""
+        ws = self.terms(text, stems)
         if not ws:
             return []
         q = ' OR '.join('"%s"' % w for w in ws)
@@ -420,11 +432,11 @@ class Ranker(object):
         """[직접 검색의 순위] 사람이나 세션이 친 낱말 - 낱말 순위에 사용 이력을 조금 섞는다. FTS5 가 없으면 파일을 읽어 계산한다"""
         if not self.ok:
             return self._plain(text, layers, limit)
-        a = self.bm25(text, layers)
+        a = self.bm25(text, layers, stems=True)
         if not a:
             return []
         have = set(r for r, _ in a)
-        return rrf([(1.0, [r for r, _ in a]), (1.0, [r for r, _ in self.bm25(text, layers, cols='title line')]),
+        return rrf([(1.0, [r for r, _ in a]), (1.0, [r for r, _ in self.bm25(text, layers, cols='title line', stems=True)]),
                     (0.3, [r for r, _ in self.used(layers) if r in have])])[:limit]
 
     def _plain(self, text, layers, limit):
@@ -433,14 +445,14 @@ class Ranker(object):
         for k in layers:
             lines.update(self.lines(idx.get(k, [])))
         tf, dl, df = {}, {}, collections.Counter()
-        q = set(tokens(text))
+        q = set(tokens(text, stems=True)) - ASK
         for r in docs:
             if layer_of(r) not in layers:
                 continue
             t = ns.read_text(os.path.join(self.cx, r)) or ''
             c = collections.Counter()
             for s, w in ((os.path.basename(r)[:-3].replace('-', ' ') + ' ' + title_of(t, r), WEIGHT[0]), (lines.get(r, ''), WEIGHT[1]), (t[:BODY_CHARS], WEIGHT[2])):
-                for x, n in collections.Counter(tokens(s)).items():
+                for x, n in collections.Counter(tokens(s, stems=True)).items():
                     c[x] += w * n
             dl[r] = sum(c.values())
             tf[r] = {x: c[x] for x in q if x in c}

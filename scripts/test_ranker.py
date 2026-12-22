@@ -69,6 +69,10 @@ def main():
         q2 = '점심 메뉴 추천 좀'
         c2 = max([v[0] for v in r.confidence(q2, top(q2)).values()] or [0])
         ok('무관한 글의 믿음은 0, 맞는 글은 그보다 크다', c2 == 0 and c1 > 2, (c1, c2))
+        ok('영어 어간', [ranker.stem(w) for w in ('payments', 'retries', 'retrying', 'sessions', 'relational', 'is')] == ['payment', 'retri', 'retri', 'session', 'relat', 'is'])
+        ok('문장 검색은 영어 변화형으로도 찾는다', [x for x, _ in r.search('how were the refreshers mixed', lay)][:1] == ['projects/shop/lessons/session-token-mixup.md'], r.search('how were the refreshers mixed', lay))
+        ok('도구 단계는 어간으로 뭉치지 않는다', r.bm25('refreshers', lay) == [] and '~refresh' not in r.terms('TokenRefresher'))
+        ok('영어 기능어만 있는 질문은 아무것도 찾지 않는다', r.search('what is the', lay) == [])
         ok('함께 열린 기억', [x for x, _ in r.together(['projects/shop/lessons/receipt-email-panel.md'], lay)] == ['projects/shop/lessons/session-token-mixup.md'])
         ok('여러 번 떠올려도 안 열린 기억을 안다', r.ignored(['stacks/react/lessons/image-rect-scale.md', got[0]]) == {'stacks/react/lessons/image-rect-scale.md'})
         p = os.path.join(cx, 'projects', 'shop', 'lessons', 'receipt-email-panel.md')
