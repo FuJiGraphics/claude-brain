@@ -4,6 +4,7 @@
 사용법:
   python3 slices.py --nb <노트북> [--max-tok 40000] [--json]      조각 목록
   python3 slices.py --nb <노트북> --due <N> [--done-dir <.hippocampus/done>]   가장 오래 정비 안 된 조각 N개(JSON)
+      한 자리는 낡은 기억(anchors.py 의 stale.json)이 가장 많은 조각에 먼저 준다. 14일 안에 정비한 조각은 빼서 같은 조각만 되풀이하지 않는다.
   python3 slices.py --make-requests <due.json> --registry <registry.md> --out <폴더> [--caller <이름>]
       --due 출력(due.json)의 조각마다 sweep 요청 JSON 을 <폴더>/req-NN.json 으로 쓴다(hippocampus-enqueue.sh 에 그대로 넣는다).
       키: mode(sweep), project_root(projects 레이어면 registry 에서 슬러그로 찾은 경로, 아니면 빈 문자열), slug(projects 레이어면 슬러그, 아니면 -),
@@ -15,7 +16,7 @@
 레이어별 '(미등록)' 조각이 된다. 조각 id 는 '<레이어>:<인덱스 파일명>[#n]' 이라 노트북이 조금 바뀌어도 대체로 유지된다.
 정비 이력은 큐 결과(done/*.request.json 의 payload.slice.id 와 done/*.json 의 status)에서 읽는다 - 별도 상태 파일 없음.
 """
-import glob, json, os, re, sys, collections
+import datetime, glob, json, os, re, sys, collections
 
 FIRST_MD = re.compile(r'\]\([^() ]+\.md\)')
 CATEGORY_RE = re.compile(r'^(gotchas|patterns|decisions|api-facts|infra)(-[a-z0-9-]+)?\.md$')
@@ -111,6 +112,25 @@ def last_swept(done_dir):
     return last
 
 
+def stale_first(sl, last, nb):
+    """[낡은 기억이 많은 조각 하나를 맨 앞으로] 조각에 stale(낡은 기억 경로들)을 달아 해마가 그것부터 다시 확인하게 한다"""
+    try:
+        with open(os.path.join(nb, '.hippocampus', 'stale.json'), encoding='utf-8') as f:
+            old = json.load(f).get('memories') or {}
+    except (OSError, ValueError):
+        return sl
+    for s in sl:
+        hit = [x for x in s['files'] if x.replace(os.sep, '/') in old]
+        if hit:
+            s['stale'] = hit
+    cut = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=14)).isoformat()
+    due = [s for s in sl if s.get('stale') and last.get(s['id'], '') < cut]
+    if not due:
+        return sl
+    top = max(due, key=lambda s: len(s['stale']))
+    return [top] + [s for s in sl if s is not top]
+
+
 def read_registry(path):
     """[registry 표 읽기]
     - 슬러그 -> (프로젝트 경로, 스택) 사전. 표의 칸은 `| 경로 | 슬러그 | 스택 | 스택 버전 | 비고 |` 순이다
@@ -150,7 +170,8 @@ def make_requests(due_path, registry_path, out_dir, caller):
             stack = layer.split('/', 1)[1]
         req = {
             'mode': 'sweep', 'project_root': root, 'slug': slug, 'stack': stack, 'caller': caller,
-            'payload': dict({'slice': {'id': s['id'], 'files': s['files'], 'tok': s['tok']}}, **({'goal': s['goal']} if s.get('goal') else {})),
+            'payload': dict({'slice': dict({'id': s['id'], 'files': s['files'], 'tok': s['tok']}, **({'stale': s['stale']} if s.get('stale') else {}))},
+                            **({'goal': s['goal']} if s.get('goal') else {})),
         }
         path = os.path.join(out_dir, 'req-%02d.json' % i)
         with open(path, 'w', encoding='utf-8') as f:
@@ -176,7 +197,8 @@ def main():
     if '--due' in a:
         last = last_swept(arg(a, '--done-dir', os.path.join(nb, '.hippocampus', 'done')))
         sl.sort(key=lambda s: (last.get(s['id'], ''), s['id']))
-        print(json.dumps(sl[:int(arg(a, '--due'))], ensure_ascii=False))
+        n = int(arg(a, '--due'))
+        print(json.dumps(stale_first(sl, last, nb)[:n], ensure_ascii=False))
         return 0
     if '--json' in a:
         print(json.dumps(sl, ensure_ascii=False))

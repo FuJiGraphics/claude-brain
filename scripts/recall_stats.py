@@ -14,6 +14,8 @@ import glob
 import json
 import os
 import re
+import sys
+import time
 
 LINE_RE = re.compile(r'^#(\d+) (\S+) (\S+) name="([^"]*)" hits=(\d+) files="([^"]*)"')
 # 명령(cat, sed, grep)으로 연 본문도 열람으로 세기 시작한 때(2026-10-07 02:30) - 그 전 떠올림은 Read 로 연 것만 남아(실측 0건) 적중률에서 뺀다
@@ -64,21 +66,49 @@ def collect(nb, active, hit_since=''):
         hits[rel][1] += opened
     pairs = collections.Counter()
     for lf in glob.glob(os.path.join(active, '*.checks.log')) + glob.glob(os.path.join(active, 'legacy', '*.checks.log')):
-        rows = []
+        groups = [[]]   # 합친 기록(tidy)은 세션마다 --- 줄로 나뉜다 - 다른 세션끼리 짝짓지 않는다
         for line in open(lf, encoding='utf-8', errors='replace'):
+            if line.startswith('---'):
+                groups.append([])
             m = LINE_RE.match(line.strip())
             if m:
-                rows.append((m.group(2), m.group(3), m.group(4), int(m.group(5)), [x for x in m.group(6).split(',') if x]))
-        for i, (day, tm, name, hits_n, files) in enumerate(rows):
-            for f in files:
-                cands = by_base.get(os.path.basename(f), [])
-                if len(cands) == 1:
-                    bump(cands[0], 'grepped', day)
-            if hits_n != 0 or len(name) < 3:
-                continue
-            # 실패 뒤 같은 대조 기록 안 가까운 성공(히트 1~3개)을 짝으로 본다 - 같은 것을 다른 말로 찾았을 가능성
-            for day2, tm2, name2, hits2, files2 in rows[i + 1:i + 6]:
-                if 1 <= hits2 <= 3 and name2.lower() != name.lower() and day2 == day:
-                    pairs[(name, name2, ','.join(os.path.basename(x) for x in files2))] += 1
-                    break
+                groups[-1].append((m.group(2), m.group(3), m.group(4), int(m.group(5)), [x for x in m.group(6).split(',') if x]))
+        for rows in groups:
+            for i, (day, tm, name, hits_n, files) in enumerate(rows):
+                for f in files:
+                    cands = by_base.get(os.path.basename(f), [])
+                    if len(cands) == 1:
+                        bump(cands[0], 'grepped', day)
+                if hits_n != 0 or len(name) < 3:
+                    continue
+                # 실패 뒤 같은 대조 기록 안 가까운 성공(히트 1~3개)을 짝으로 본다 - 같은 것을 다른 말로 찾았을 가능성
+                for day2, tm2, name2, hits2, files2 in rows[i + 1:i + 6]:
+                    if 1 <= hits2 <= 3 and name2.lower() != name.lower() and day2 == day:
+                        pairs[(name, name2, ','.join(os.path.basename(x) for x in files2))] += 1
+                        break
     return {'memories': {k: v for k, v in sorted(st.items())}, 'pairs': pairs, 'hits': dict(hits)}
+
+
+def tidy(active, days=30):
+    """[오래된 세션별 기록 정리] days 일 넘게 안 바뀐 <세션>.checks.log 를 legacy/merged.checks.log 하나로 합치고, 같은 세션의 .bodies(중복 출력 방지 목록)는 지운다
+    - 합친 파일을 디스크에 다 쓴 뒤에만 원본을 지운다
+    """
+    cut = time.time() - days * 86400
+    old = sorted(p for p in glob.glob(os.path.join(active, '*.checks.log')) if os.path.getmtime(p) < cut)
+    if old:
+        os.makedirs(os.path.join(active, 'legacy'), exist_ok=True)
+        with open(os.path.join(active, 'legacy', 'merged.checks.log'), 'a', encoding='utf-8') as f:
+            for p in old:
+                t = open(p, encoding='utf-8', errors='replace').read()
+                f.write('--- %s\n%s' % (os.path.basename(p)[:-11], t if t.endswith('\n') or not t else t + '\n'))
+            f.flush()
+            os.fsync(f.fileno())
+    bodies = [p for p in glob.glob(os.path.join(active, '*.bodies')) if os.path.getmtime(p) < cut]
+    for p in old + bodies:
+        os.remove(p)
+    return len(old), len(bodies)
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['tidy']:
+        print('오래된 세션 기록 %d개를 합치고 출력 목록 %d개를 지웠다' % tidy(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.active')))

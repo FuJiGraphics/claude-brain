@@ -59,7 +59,8 @@ PY
   nw_say sl_miss "$nmiss"
 fi
 
-# 5. 조각 정비
+# 5. 조각 정비 - 인용한 파일이 사라진 기억(stale.json)이 많은 조각을 한 자리 먼저 고른다
+[ "$DRY" = 1 ] || nw_py "$BRAIN/scripts/anchors.py" --nb "$CX" | tail -1
 nw_py "$BRAIN/scripts/slices.py" --nb "$CX" --due "$SWEEP_N" > "$S/due.json" \
   && nw_py "$BRAIN/scripts/slices.py" --make-requests "$S/due.json" --registry "$CX/registry.md" --out "$S/req" --caller brain-sleep | tail -"$SWEEP_N"
 
@@ -80,6 +81,11 @@ head -1 "$S/check.txt"
 # 6b. 새 버전 확인(하루 한 번, 네트워크 - 설정 update_check=0 이면 건너뛴다)과 사용량 기록 정리
 [ "$DRY" = 0 ] && nw_py "$BRAIN/scripts/update.py" check >/dev/null 2>&1
 nw_py "$BRAIN/scripts/usage.py" prune >/dev/null 2>&1
+# 6c. 오래된 세션별 기록 합치기, 순위 색인 갱신(다음 날 첫 떠올림이 기다리지 않게)
+if [ "$DRY" = 0 ]; then
+  nw_py "$BRAIN/scripts/recall_stats.py" tidy | tail -1
+  nw_py "$BRAIN/scripts/ranker.py" build | tail -1
+fi
 
 # 7. 요약 - 사람에게 따로 띄우지 않는다(사용자 결정 2026-09-29). 잠 로그와 sleep/last-summary.txt 에만 남기고 /brain status 로 본다
 HV="$(claude --version 2>/dev/null | head -1 | sed -n 's/^\([0-9][0-9.]*\).*/\1/p' | tr . -)"
