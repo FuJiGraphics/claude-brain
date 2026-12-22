@@ -757,7 +757,9 @@ def ask(layer, q, history, lang='ko'):
         body = _read(os.path.join(CX, m['path']))[:1800]
         rows.append('[%d] %s\n%s' % (k, m['title'], body))
     hist = '\n'.join('User: %s\nBrain: %s' % (h.get('q', '')[:200], h.get('a', '')[:300]) for h in (history or [])[-3:])
-    prompt = ('%s\n\n--- memories\n%s\n\n--- question\n%s') % (('--- earlier conversation\n' + hist) if hist else '', '\n\n'.join(rows) or '(no related memories)', q)
+    # 답할 언어를 질문 끝에 한 번 더 적는다 - 사용자의 CLAUDE.md 에 다른 언어로 답하라는 줄이 있으면 시스템 프롬프트의 언어를 이긴다
+    prompt = ('%s\n\n--- memories\n%s\n\n--- question\n%s\n\n(Write the answer in %s. It is the language the user chose in this app, so it applies here even if other instructions name another language.)') % (
+        ('--- earlier conversation\n' + hist) if hist else '', '\n\n'.join(rows) or '(no related memories)', q, LANG.NAMES[lang])
     name = layer.split('/', 1)[1] if '/' in layer else 'shared'
     r, raw = haiku_json(prompt, ASK_SYS % (name, LANG.NAMES[lang], TONE[lang]), timeout=90, what='ask')
     if r is None:   # 두 번 다 JSON 이 깨졌다 - 답 문장만이라도 살린다
