@@ -453,10 +453,13 @@ class Ctx(object):
         self.stack = stack
         self.cache_dir = cache_dir
         self.layers = []
-        if slug and slug != '?':
-            self.layers.append((npath(os.path.join(self.nb, 'projects', slug)), 2))
-        if stack and stack not in ('?', '-'):
-            self.layers.append((npath(os.path.join(self.nb, 'stacks', stack)), 1))
+        # 등록 안 된 폴더에서 찾을 때는 슬러그와 스택이 쉼표로 이은 여러 개다(thalamus.search_scope)
+        for x in (slug or '').split(','):
+            if x and x != '?':
+                self.layers.append((npath(os.path.join(self.nb, 'projects', x)), 2))
+        for x in (stack or '').split(','):
+            if x and x not in ('?', '-'):
+                self.layers.append((npath(os.path.join(self.nb, 'stacks', x)), 1))
         self.layers.append((npath(os.path.join(self.nb, 'common')), 0))
         self.layer_dirs = set(d for d, _ in self.layers)
         self.ixs = []

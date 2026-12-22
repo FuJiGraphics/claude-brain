@@ -13,14 +13,15 @@
   SubagentStart                                       새 에이전트: 작업 폴더의 프로젝트, '[기억] 은 장기 기억', recall.sh 한 줄
   (성격)                                              persona/<슬러그>.json 이 있으면 SessionStart 에 작업 방식 문장, UserPromptSubmit 에
                                                       상기 한 줄, PreToolUse(AskUserQuestion 포함) 관문, Stop 검증 검사를 더한다(persona.py)
-  mcp__editor__*                                      ZEditor(에디터 AI)의 파일 도구: 읽기(codetab_read, code_read, unity_read, file_read), 고치기(codetab_edit,
-                                                      code_write, unity_write), 검사 출력(unity_compile, code_check). ZEditor 는 켠 훅을 --settings 로 claude 에
-                                                      넘기고 탭 폴더(Code 탭 폴더, Unity 연동)에서 띄우므로 경로는 훅 cwd 기준 상대 경로다. 턴마다 --resume 으로 새 프로세스가
-                                                      떠서 SessionStart(resume) 가 턴마다 오므로, 이미 깨운 세션은 다시 지도를 넣지 않는다
+  mcp__*editor*__*, mcp__*nstudio*__*                 ZEditor 의 파일 도구(classify_zed): 읽기, 고치기, 검사 출력. 서버 이름은 editor, tb-editor, nstudio-dev 등이다.
+                                                      다른 탭의 도구는 tab_call {tab, tool, input} 으로 감싸 오므로 풀어서 본다. 경로는 작업 폴더나 그 위의 Unity 프로젝트 기준이다.
+                                                      턴마다 --resume 으로 새 프로세스가 떠서 SessionStart(resume) 가 턴마다 오므로, 이미 깨운 세션은 다시 지도를 넣지 않는다
   Stop, PreCompact, SessionEnd                        쉬는 순간: 새로 쌓인 대화록 구간이 두드러지면 깨어 있는 중 재생(replay.py awake)을
                                                       백그라운드로 띄운다 - 해마가 몇 분 안에 새기고, 그 뒤 모든 세션에서 떠오른다
 명령행: thalamus.py probe --cwd <경로> --event <read|edit|bash|error|orient> -- <경로 또는 글>
         thalamus.py scope <경로>   → '루트<TAB>슬러그<TAB>스택' (등록 안 된 곳이면 빈 출력)
+        thalamus.py search-scope <경로>   → 같은 꼴. 등록 안 된 곳이면 모든 프로젝트(슬러그와 스택을 쉼표로 잇는다) - recall.sh 가 쓴다
+범위: 떠올림은 지금 다루는 파일(또는 명령 속 절대 경로)의 프로젝트에서 찾고, 그것으로 못 정할 때만 작업 폴더의 프로젝트를 쓴다(event_scope).
 원칙: 걸린 게 없으면 출력 없음. 같은 기억은 세션에 한 번. 명령하지 않고 사실과 출처만(명령형 훅 문구는 모델이
       프롬프트 주입으로 의심한다). 확신이 없으면 건네지 않는다 - 무관한 기억은 판단을 흐린다(정밀도 우선). 어떤 오류도 조용히 통과(exit 0).
 근거(2026-09-29, 과거 대화록 431세션 재생 + Sonnet 판정 371건): 파일 열람 방해 0~3%, 편집 8~20%, 명령이 다루는 파일 10%.
@@ -43,6 +44,19 @@ import shlex
 import subprocess
 import sys
 import time
+
+# 훅 목록 [(사건, 매처)] - install.sh 가 settings.json 에 거는 값이고, state.py 가 설치본이 낡았는지 견주는 기준이다
+ED_SERVER = r'^mcp__[A-Za-z0-9_-]*(editor|nstudio)[A-Za-z0-9-]*__'
+HOOKS = [
+    ('SessionStart', '*'), ('UserPromptSubmit', None),
+    ('PreToolUse', 'Edit|Write|MultiEdit|NotebookEdit|Bash|AskUserQuestion'),
+    ('PreToolUse', ED_SERVER + r'(codetab_edit|code_write|code_apply|unity_write|script_write|ui_edit|tab_call)$'),
+    ('PostToolUse', 'Read|Bash'),
+    ('PostToolUse', ED_SERVER + r'(codetab_read|code_read|unity_read|file_read|unity_compile|code_check|tab_call)$'),
+    ('PostToolUseFailure', 'Bash'),
+    ('PostToolUseFailure', ED_SERVER + r'(unity_compile|code_check|tab_call)$'),
+    ('SubagentStart', None), ('Stop', None), ('PreCompact', None), ('SessionEnd', None),
+]
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRAIN = os.path.dirname(HERE)
@@ -70,6 +84,7 @@ ORIENT_STACK = 2000       # 깨어남: 스택 INDEX 글자 상한 - 옛 세션�
 ORIENT_COMMON = 1200      # 깨어남: 공용 INDEX 글자 상한
 ORIENT_MODE = os.environ.get('BRAIN_ORIENT', 'legend')   # legend = 상한 + 지도 범례 한 줄, full = 세 지도 전문(상한 없음) - 2차 A/B 로 고른다
 # 지도 범례 문구는 lang.T[언어]['legend'] 에 있다
+ORIENT_NONE = 400         # 깨어남: 등록 안 된 폴더에서 시작한 세션의 안내 글자 상한
 ORIENT_CARDS = 8          # 깨어남: 절차 기억(단계 카드) 줄 수 상한
 AWAKE_GAP = 20 * 60       # 같은 대화록의 깨어 있는 중 재생 사이 최소 간격(초) - replay.py 와 같은 값
 AWAKE_MIN_BYTES = 4000    # 지난 처리 위치 뒤 새로 쌓인 대화록이 이보다 작으면 재생을 띄우지 않는다
@@ -235,6 +250,48 @@ def scope(cwd, full=False):
     if best is None:
         return None
     return best if full else best[:3]
+
+
+ABS_TOKEN_RE = re.compile(r'(?:^|(?<=[\s\'"=:(,]))(?:~|\$HOME|\$\{HOME\}|/[\w.-]|[A-Za-z]:[\\/])[^\s\'"`|;&<>(),]*')
+
+
+def event_scope(cwd, path=None, cmd=None):
+    """[사건의 범위] 다루는 파일의 프로젝트가 먼저, 없으면 작업 폴더의 프로젝트. (루트, 슬러그, 스택) 또는 None
+    - 명령은 그 안의 절대 경로로 정한다. 작업 폴더의 프로젝트가 하나라도 나오면 그것을, 아니면 처음 나온 프로젝트를 쓴다
+    - 작업 폴더만 보면 홈에서 시작한 세션은 아무것도 못 떠올리고, 다른 저장소를 고치는 세션은 엉뚱한 프로젝트의 기억을 떠올린다
+      (2026-12 대화록: 도구 호출의 7.1% 가 앞, 2.1% 가 뒤에 해당했다)
+    """
+    here = scope(cwd)
+    if path:
+        return scope(path) or here
+    if cmd:
+        home = os.path.expanduser('~')
+        first = None
+        for tok in ABS_TOKEN_RE.findall(HEREDOC_RE.sub('\n', cmd))[:40]:
+            sc = scope(re.sub(r'^(?:~|\$HOME|\$\{HOME\})(?=/|$)', lambda m: home, tok))
+            if sc is not None:
+                if here and sc[1] == here[1]:
+                    return here
+                first = first or sc
+        return first or here
+    return here
+
+
+def search_scope(root):
+    """[직접 검색의 범위] 등록된 곳이면 그 프로젝트, 아니면 모든 프로젝트(슬러그와 스택을 쉼표로 잇는다). brain 폴더 아래(해마)는 공용 층만"""
+    sc = scope(root)
+    if sc is not None:
+        return sc
+    cwd = plat.norm(root or '')
+    if under(BRAIN, cwd) or under(os.path.realpath(BRAIN), cwd):
+        return ('', '?', '-')
+    slugs, stacks = [], []
+    for _, slug, stack, _, _ in registry():
+        if slug and slug not in slugs:
+            slugs.append(slug)
+        if stack and stack not in ('-', '?') and stack not in stacks:
+            stacks.append(stack)
+    return ('', ','.join(slugs) or '?', ','.join(stacks) or '-')
 
 
 # ---------------------------------------------------------------- 단서
@@ -639,14 +696,14 @@ def remember_cmd():
     return 'bash ' + shlex.quote(plat.norm(os.path.join(HERE, 'remember.sh')))
 
 
-def render(items):
-    """[떠올림 한 줄] 내용 대신 키워드만 건넨다(항목당 약 50자) - 펼칠지는 세션이 정한다"""
+def render(items, root=None):
+    """[떠올림 한 줄] 내용 대신 키워드만 건넨다(항목당 약 50자) - 펼칠지는 세션이 정한다. root 는 작업 폴더와 다른 프로젝트의 기억일 때 그 루트"""
     kws = ', '.join('`%s`' % kw for _, kw, _ in items)
     cues = []
     for _, _, c in items:
         if c not in cues:
             cues.append(c)
-    return L.t('recall') % (kws, ', '.join('`%s`' % c for c in cues[:4]), recall_cmd())
+    return L.t('recall') % (kws, ', '.join('`%s`' % c for c in cues[:4]), recall_cmd() + (' --root ' + shlex.quote(root) if root else ''))
 
 
 # ---------------------------------------------------------------- 깨어남
@@ -722,6 +779,22 @@ def orient(row):
     return '\n'.join(out)
 
 
+def orient_none():
+    """[등록 안 된 폴더의 깨어남] 기억이 있는 프로젝트 이름과 찾는 명령 한 줄. 기억이 없으면 빈 글"""
+    names = [r[1] for r in registry() if os.path.isdir(os.path.join(CX, 'projects', r[1]))]
+    if not names:
+        return ''
+    head = L.t('orient_none') % ('%s', recall_cmd())
+    room = max(60, ORIENT_NONE - len(head))
+    s = ''
+    for i, n in enumerate(names):
+        if len(s) + len(n) + 2 > room:
+            s += ', +%d' % (len(names) - i)
+            break
+        s += (', ' if s else '') + n
+    return head % s
+
+
 # ---------------------------------------------------------------- 상태, 기록
 def _safe(s):
     return ''.join(c for c in s if c.isalnum() or c in '-_.')[:120] or 'x'
@@ -774,9 +847,9 @@ def sweep_old_states():
 
 
 # ---------------------------------------------------------------- 훅
-ZED_PREFIX = 'mcp__editor__'   # ZEditor 에디터 도구 (MCP 서버 이름 editor)
-ZED_READ = {'codetab_read': 'path', 'code_read': 'file', 'unity_read': 'path', 'file_read': 'path'}   # 도구 -> 경로 입력 이름
-ZED_EDIT = {'codetab_edit', 'code_write', 'unity_write'}
+ZED_RE = re.compile(ED_SERVER + r'(\w+)$')   # ZEditor 도구 (MCP 서버 이름 editor, tb-editor, nstudio-dev 등)
+ZED_READ = {'codetab_read', 'code_read', 'unity_read', 'file_read'}
+ZED_EDIT = {'codetab_edit', 'code_write', 'code_apply', 'unity_write'}
 ZED_CHECK = {'unity_compile', 'code_check'}
 
 
@@ -793,15 +866,35 @@ def mcp_text(r):
     return ''
 
 
+def zed_path(cwd, ti):
+    """[에디터 도구의 경로] 상대 경로는 작업 폴더 기준이다. 거기 없으면 위 폴더에서 찾는다 - 세션이 Unity 프로젝트의 하위 폴더에서 돌아도 경로는 Assets/ 로 온다"""
+    p = ti.get('path') or ti.get('file') or ''
+    if not isinstance(p, str) or not p or plat.is_abs(p) or not cwd:
+        return p if isinstance(p, str) else ''
+    cur = cwd
+    for _ in range(6):
+        if os.path.exists(os.path.join(cur, p)):
+            return os.path.join(cur, p)
+        up = os.path.dirname(cur)
+        if up == cur:
+            break
+        cur = up
+    return os.path.join(cwd, p)
+
+
 def classify_zed(d, ev, name, ti):
-    """[ZEditor 에디터 도구 → (사건 종류, 글, 경로, 새 내용, 옛 내용)] 경로는 훅 cwd(탭 폴더) 기준으로 푼다"""
-    cwd = d.get('cwd') or ''
-    absp = lambda p: p if (not p or os.path.isabs(p) or not cwd) else os.path.join(cwd, p)
+    """[ZEditor 도구 → (사건 종류, 글, 경로, 새 내용, 옛 내용)]
+    - tab_call 은 다른 탭의 도구를 감싼 것이다 - 안의 도구와 입력으로 바꿔 같은 규칙으로 본다(2026-12 대화록: 고치기 호출의 절반이 이 꼴이었다)
+    - script_write 는 조사 코드라 새로 부르는 API 만, ui_edit 는 넣는 스프라이트, 머티리얼 파일만 단서로 쓴다(명령이 다루는 파일과 같다)
+    """
+    none = (None, None, None, None, None)
+    if name == 'tab_call':
+        name = str(ti.get('tool') or '').split('__')[-1]
+        ti = ti.get('input') if isinstance(ti.get('input'), dict) else {}
     if ev == 'PreToolUse' and name in ZED_EDIT:
-        p = ti.get('path') if isinstance(ti.get('path'), str) else ''
+        p = zed_path(d.get('cwd') or '', ti)
         if not p:
-            return None, None, None, None, None
-        p = absp(p)
+            return none
         new = ti.get('content') if isinstance(ti.get('content'), str) else ''
         old = ''
         for x in ti.get('edits') or ti.get('items') or []:
@@ -809,29 +902,32 @@ def classify_zed(d, ev, name, ti):
                 new += '\n' + (x.get('replace') or x.get('new_string') or '')
                 old += '\n' + (x.get('find') or x.get('old_string') or '')
         return 'edit', p, p, new[:8000], old[:8000]
+    if ev == 'PreToolUse' and name == 'script_write' and isinstance(ti.get('code'), str):
+        return 'edit', '', None, ti['code'][:8000], ''
+    if ev == 'PreToolUse' and name == 'ui_edit' and isinstance(ti.get('ops'), list):
+        fs = FILE_TOKEN_RE.findall(json.dumps(ti['ops'], ensure_ascii=False)[:20000])
+        return ('bash', ' '.join(fs), None, None, None) if fs else none
     if ev == 'PostToolUse' and name in ZED_READ:
-        p = ti.get(ZED_READ[name])
-        if not isinstance(p, str) or not p:
-            return None, None, None, None, None
-        p = absp(p)
-        return 'read', p, p, None, None
+        p = zed_path(d.get('cwd') or '', ti)
+        return ('read', p, p, None, None) if p else none
     if ev in ('PostToolUse', 'PostToolUseFailure') and name in ZED_CHECK:
         out = err_window(mcp_text(d.get('tool_response') if ev == 'PostToolUse' else d.get('error')))
         if is_error_output(out):
             return 'error', out, None, None, None
-    return None, None, None, None, None
+    return none
 
 
 def classify(d):
     """[훅 입력 → (사건 종류, 글, 경로, 새 내용, 옛 내용)]
     - 해당 없으면 사건 종류가 None
-    - ZEditor 에디터 도구(mcp__editor__*)는 classify_zed
+    - ZEditor 도구는 classify_zed
     """
     ev = d.get('hook_event_name') or ''
     tool = d.get('tool_name') or ''
     ti = d.get('tool_input') or {}
-    if tool.startswith(ZED_PREFIX):
-        return classify_zed(d, ev, tool[len(ZED_PREFIX):], ti if isinstance(ti, dict) else {})
+    if tool.startswith('mcp__'):
+        mt = ZED_RE.match(tool)
+        return classify_zed(d, ev, mt.group(2), ti if isinstance(ti, dict) else {}) if mt else (None, None, None, None, None)
     if ev == 'PreToolUse':
         if tool == 'Bash':
             return 'bash', ti.get('command') or '', None, None, None
@@ -917,7 +1013,7 @@ RECALL_SH_RE = re.compile(r'recall\.sh[\'"]?([^\n;&|)]*)')
 def recall_opens(cmd, cwd):
     """[recall.sh 로 펼친 기억 → cortex 상대 경로들] 세션이 키워드를 펼치면 recall.sh 가 맨 위 기억 본문을 연다 - 이것도 열람이다
     - 인자마다 recall.sh 가 본문을 여는 히트 하나(nbsearch.render_name 과 같은 기준: 인덱스가 아닌 본문이 있는 첫 히트, 순위 2 이하)
-    - 범위는 recall.sh 와 같다(--root 또는 작업 폴더의 프로젝트, 등록 안 된 곳이면 공용 층만)
+    - 범위는 recall.sh 와 같다(search_scope: --root 또는 작업 폴더의 프로젝트, 등록 안 된 곳이면 모든 프로젝트)
     """
     import nbsearch as ns
     out = []
@@ -940,7 +1036,7 @@ def recall_opens(cmd, cwd):
             i += 1
         if not names:
             continue
-        sc = scope(root) or (None, '?', '-')
+        sc = search_scope(root)
         ctx = ns.Ctx(CX, sc[1], sc[2])
         for n in names:
             h = next((h for h in ns.find_hits(ctx, ns.clean_name(n)) if h.body is not None and not ctx.is_index_like(h.body)), None)
@@ -1173,10 +1269,10 @@ def hook():
     if under(BRAIN, cwd0) or under(os.path.realpath(BRAIN), cwd0):
         return 0   # hippocampus 자신의 세션 - 떠올리지도, 열람으로 세지도 않는다(망각 판정이 흐려진다)
     q = muted()
-    if q:
-        sc0 = scope(cwd0)
-        if sc0 and sc0[1] in q:
-            return 0   # 이 프로젝트는 쉬는 중(/claude-brain-off here)
+    sc0 = scope(cwd0) if q else None
+    rest_here = bool(sc0 and sc0[1] in q)   # 작업 폴더의 프로젝트가 쉬는 중(/claude-brain-off here)
+    if rest_here and ev not in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure'):
+        return 0
     if agent and (d.get('agent_type') or '') in SUB_OFF:
         return 0   # 위치 찾기,안내 전용 서브에이전트 - 서브 안 도구 훅에도 agent_id, agent_type 이 온다(2026-09-29 실측)
     sp = state_file(sid, agent)
@@ -1203,6 +1299,15 @@ def hook():
                 text += '\n' + pc['session']
             log({'t': int(t0), 'sid': sid, 'ev': 'orient', 'slug': row[1], 'chars': len(text), 'ms': int((time.time() - t0) * 1000)})
             emit(ev, text)
+        elif cwd0 and not plat.is_tmp(cwd0):
+            # 등록 안 된 폴더(홈 등)에서 시작한 세션 - 지도 대신 기억이 있는 프로젝트와 찾는 법만 한 줄로 알린다
+            st = load_state(sp)
+            text = orient_none()
+            if text and not (src == 'resume' and st.get('oriented') == '-'):
+                st['oriented'] = '-'
+                save_state(sp, st)
+                log({'t': int(t0), 'sid': sid, 'ev': 'orient', 'slug': '-', 'chars': len(text), 'ms': int((time.time() - t0) * 1000)})
+                emit(ev, text)
         return 0
     if ev == 'UserPromptSubmit':
         if agent:
@@ -1230,7 +1335,8 @@ def hook():
                 print(json.dumps({'decision': 'block', 'reason': blk}, ensure_ascii=False))
         return 0
     if ev == 'PreToolUse':
-        gate(d, sid, agent)
+        if not rest_here:
+            gate(d, sid, agent)
         if (d.get('tool_name') or '') == 'AskUserQuestion':
             return 0
     kind, text, path, new, old = classify(d)
@@ -1255,8 +1361,9 @@ def hook():
             if kind == 'read' or not new:
                 return 0
             path = None   # 작업 폴더의 eval 코드 같은 임시 파일: 파일 이름은 단서가 아니고 새로 부르는 API 만 본다
-    sc = scope(d.get('cwd') or '')
-    if sc is None:
+    ti = d.get('tool_input') if isinstance(d.get('tool_input'), dict) else {}
+    sc = event_scope(cwd0, path, ti.get('command') if isinstance(ti.get('command'), str) else None)
+    if sc is None or sc[1] in q:
         return 0
     root, slug, stack = sc
     st = load_state(sp)
@@ -1273,7 +1380,8 @@ def hook():
     items, cues = recall(slug, stack, kind, text, set(seen), path, root, new, old)
     if not items:
         return 0
-    out = render(items)
+    here = scope(cwd0)
+    out = render(items, None if here and here[1] == slug else root)
     st['seen'] = seen + [rel for rel, _, _ in items]
     st['chars'] = st.get('chars', 0) + len(out)
     if kind == 'bash':
@@ -1350,8 +1458,8 @@ def main():
     _utf8_out()
     if len(sys.argv) > 1 and sys.argv[1] == 'probe':
         return probe(sys.argv[2:])
-    if len(sys.argv) > 2 and sys.argv[1] == 'scope':
-        sc = scope(os.path.abspath(sys.argv[2]))
+    if len(sys.argv) > 2 and sys.argv[1] in ('scope', 'search-scope'):
+        sc = (scope if sys.argv[1] == 'scope' else search_scope)(os.path.abspath(sys.argv[2]))
         if sc:
             print('\t'.join(sc))
         return 0

@@ -106,10 +106,7 @@ for ev in list(hooks):
     if not groups:
         del hooks[ev]
 if mode == 'install':
-    # mcp__editor__*: ZEditor 에디터 AI 의 파일 도구 (thalamus.py classify_zed)
-    want = [('SessionStart', '*'), ('UserPromptSubmit', None), ('PreToolUse', 'Edit|Write|MultiEdit|NotebookEdit|Bash|AskUserQuestion|mcp__editor__(codetab_edit|code_write|unity_write)'),
-            ('PostToolUse', 'Read|Bash|mcp__editor__(codetab_read|code_read|unity_read|file_read|unity_compile|code_check)'),
-            ('PostToolUseFailure', 'Bash|mcp__editor__(unity_compile|code_check)'), ('SubagentStart', None), ('Stop', None), ('PreCompact', None), ('SessionEnd', None)]
+    from thalamus import HOOKS as want   # 훅 목록은 thalamus.py 한 곳에 둔다(벤치와 상태 검사도 같은 값을 쓴다)
     for ev, matcher in want:
         g = {'hooks': [{'type': 'command', 'command': cmd, 'timeout': 5}]}
         if matcher:
