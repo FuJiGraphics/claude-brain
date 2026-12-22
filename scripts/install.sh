@@ -187,7 +187,7 @@ if command -v claude >/dev/null 2>&1; then
   if [ "$MODE" = install ]; then
     if [ "$PANEL" = 1 ]; then
       if (cd "$HOME" && claude plugin validate "$BRAIN/mods/brain-panel" && { claude plugin marketplace add "$BRAIN" || claude plugin marketplace update claude-brain; } \
-          && claude plugin install brain-panel@claude-brain --scope user) >"$BRAIN/.active/panel-install.log" 2>&1 </dev/null; then nw_say in_panel_on; else nw_say in_panel_skip; fi
+          && claude plugin install brain-panel@claude-brain --scope user && { claude plugin update brain-panel@claude-brain || true; }) >"$BRAIN/.active/panel-install.log" 2>&1 </dev/null; then nw_say in_panel_on; else nw_say in_panel_skip; fi
     fi
   else
     (cd "$HOME" && claude plugin uninstall brain-panel@claude-brain --scope user; claude plugin marketplace remove claude-brain) >/dev/null 2>&1 </dev/null

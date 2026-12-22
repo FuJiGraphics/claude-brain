@@ -101,6 +101,13 @@ export const register: Register = on => {
     return { text: (await read($, state))?.tx.cmd ?? 'brain' }
   })
 
+  // 앱이나 휴대폰이 세션에 붙는 순간에도 새 값을 보여 준다
+  on('session.attach', async ($, e, next) => {
+    const attached = await next(e)
+    void refresh($, true)
+    return attached
+  })
+
   on('prompt.submit', async ($, e, next) => {
     const sent = await next(e)
     void refresh($, true)
