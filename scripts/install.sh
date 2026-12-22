@@ -1,12 +1,13 @@
 #!/bin/bash
-# brain 설치 - 이 폴더(설치 위치, 보통 ~/.claude/skills/brain)를 기준으로 네 가지를 건다. 여러 번 돌려도 같은 결과다.
+# brain 설치 - 이 폴더(설치 위치, 보통 ~/.claude/skills/brain)를 기준으로 다섯 가지를 건다. 여러 번 돌려도 같은 결과다.
 #   1. ~/.claude/settings.json 에 thalamus 훅(SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, SubagentStart,
 #      Stop, PreCompact, SessionEnd). 이 스크립트가 건 항목은 명령에 scripts/thalamus.py 가 든 것으로 알아본다.
 #   2. ~/.claude/CLAUDE.md 에 기억 소유 한 줄 - 모델은 이 줄이 있어야 [기억] 을 자기 기억으로 믿고 쓴다(없으면 출처 불명
 #      삽입으로 보고 무시했다, 2026-09-29 실측). 작동 원리는 적지 않는다.
 #   3. macOS 면 launchd 로 매일 04:30 잠(scripts/sleep.sh). 다른 OS 는 cron 등으로 sleep.sh 를 하루 한 번 부르면 된다.
 #   4. <설정 폴더>/commands/ 에 /claude-brain-* 명령어 파일(commands/ 템플릿에 설치 경로를 채운 것).
-# 사용법: bash scripts/install.sh [--uninstall] [--no-sleep]
+#   5. 세션 안 패널 brain-panel(mods/brain-panel)을 사용자 범위 플러그인으로.
+# 사용법: bash scripts/install.sh [--uninstall] [--no-sleep] [--no-panel]
 # 고치기 전 설정 파일은 <파일>.brain-bak-<시각> 으로 남긴다(직전 백업과 내용이 같으면 새로 만들지 않는다).
 # 훅 등록이 실패하면(settings.json 이 JSON 이 아님 등) 나머지를 걸지 않고 종료 코드 1 로 멈춘다 - 반쪽 설치를 남기지 않는다.
 set -u
@@ -14,8 +15,8 @@ BRAIN="$(cd "$(dirname "$(printf '%s' "$0" | tr '\\' '/')")/.." && pwd)"
 SKILL_DIR="$BRAIN"
 . "$BRAIN/scripts/_lib.sh"
 nw_need_python
-MODE="install"; SLEEP=1
-for a in "$@"; do case "$a" in --uninstall) MODE="uninstall";; --no-sleep) SLEEP=0;; esac; done
+MODE="install"; SLEEP=1; PANEL=1
+for a in "$@"; do case "$a" in --uninstall) MODE="uninstall";; --no-sleep) SLEEP=0;; --no-panel) PANEL=0;; esac; done
 # 언어 - 처음 설치면 OS 언어로 정한다(ko, en, ja, zh 밖이면 en). 이미 정했으면 그대로 둔다. 설치 글도 이 언어로 나온다
 mkdir -p "$BRAIN/.active"
 if [ "$MODE" = install ] && ! grep -q '^lang=' "$BRAIN/.active/config" 2>/dev/null; then
@@ -37,7 +38,10 @@ mkdir -p "$BRAIN/.active" "$BRAIN/cortex/.hippocampus/logs"
 [ -f "$BRAIN/.active/brain-born" ] || date +%F > "$BRAIN/.active/brain-born"
 [ "$MODE" = install ] && nw_say in_lang "$M_native"
 # 설치 선택을 남긴다 - /claude-brain-update 가 install.sh 를 다시 돌릴 때 같은 선택(--no-sleep)을 쓴다
-if [ "$MODE" = install ]; then if [ "$SLEEP" = 0 ]; then echo "--no-sleep" > "$BRAIN/.active/install-opts"; else rm -f "$BRAIN/.active/install-opts"; fi; fi
+if [ "$MODE" = install ]; then
+  OPTS=""; [ "$SLEEP" = 0 ] && OPTS="--no-sleep"; [ "$PANEL" = 0 ] && OPTS="${OPTS:+$OPTS }--no-panel"
+  if [ -n "$OPTS" ]; then echo "$OPTS" > "$BRAIN/.active/install-opts"; else rm -f "$BRAIN/.active/install-opts"; fi
+fi
 
 # 0. 기억 저장소 - 골격 중 없는 파일만 채운다. cortex/ 는 git 이 추적하지 않는다(사용자 기억이 자라는 곳)
 #    골격은 언어별이다: ko 는 seed/cortex, 그 밖은 seed/i18n/<언어>/cortex (없으면 영어) - 해마가 새 골격을 만들 때 이 파일들을 본뜬다
@@ -143,6 +147,9 @@ os.replace(tmp, path)
 print(m('in.hooks_on' if mode == 'install' else 'in.hooks_off', path))
 PY
 
+# 1b. 순위 색인(.active/cache/rank.sqlite)을 미리 만든다 - 첫 떠올림이 기다리지 않게. 실패해도 훅이 알아서 다시 만든다
+[ "$MODE" = install ] && nw_py "$BRAIN/scripts/ranker.py" build >/dev/null 2>&1
+
 # 2. 기억 소유 한 줄
 MD="$CFG/CLAUDE.md"
 backup "$MD"
@@ -156,9 +163,14 @@ from cli_i18n import m
 path = os.path.realpath(path)
 s = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
 begin, end = '<!-- brain:begin -->', '<!-- brain:end -->'
-s = re.sub(r'\n*' + re.escape(begin) + r'.*?' + re.escape(end) + r'\n?', '\n', s, flags=re.S).rstrip() + '\n'
-if mode == 'install':
-    s += '\n' + begin + '\n' + lang.T[sys.argv[4]]['claude_md'] + '\n' + end + '\n'   # 네 언어의 [기억] 표시를 모두 적는다
+block = begin + '\n' + lang.T[sys.argv[4]]['claude_md'] + '\n' + end   # 네 언어의 [기억] 표시를 모두 적는다
+rx = re.compile(re.escape(begin) + r'.*?' + re.escape(end), re.S)
+if mode == 'install' and rx.search(s):
+    s = rx.sub(lambda _: block, s, count=1)   # 있던 자리에서 바꾼다 - 사용자가 정한 절 순서를 흩트리지 않는다
+else:
+    s = re.sub(r'\n*' + rx.pattern + r'\n?', '\n', s, flags=re.S).rstrip() + '\n'
+    if mode == 'install':
+        s += '\n' + block + '\n'
 open(path, 'w', encoding='utf-8').write(s)
 print(m('in.md_on' if mode == 'install' else 'in.md_off', path))
 PY
@@ -168,6 +180,19 @@ PY
 # 위치를 .active/commands-dir 에 남긴다 - 언어를 바꾸면(config.sh lang) 설명을 그 언어로 다시 쓴다.
 nw_py "$BRAIN/scripts/cli_i18n.py" commands "$(nw_tool_path "$BRAIN/commands")" "$(nw_tool_path "$CFG/commands")" "$(nw_tool_path "$BRAIN")" "$MODE" || nw_say in_cmd_fail
 if [ "$MODE" = install ]; then nw_tool_path "$CFG/commands" > "$BRAIN/.active/commands-dir"; else rm -f "$BRAIN/.active/commands-dir"; fi
+
+# 2c. 세션 안 패널(mods/brain-panel) - 입력창 위 한 줄과 옆 패널. 터미널과 데스크톱 앱 Code 탭에 같은 화면이 나온다.
+# 이 저장소를 플러그인 마켓플레이스로 등록하고 사용자 범위로 설치한다. claude 가 없거나 모드를 지원하지 않는 버전이면 건너뛴다(기억은 그대로 작동한다)
+if command -v claude >/dev/null 2>&1; then
+  if [ "$MODE" = install ]; then
+    if [ "$PANEL" = 1 ]; then
+      if (cd "$HOME" && claude plugin validate "$BRAIN/mods/brain-panel" && { claude plugin marketplace add "$BRAIN" || claude plugin marketplace update claude-brain; } \
+          && claude plugin install brain-panel@claude-brain --scope user) >"$BRAIN/.active/panel-install.log" 2>&1 </dev/null; then nw_say in_panel_on; else nw_say in_panel_skip; fi
+    fi
+  else
+    (cd "$HOME" && claude plugin uninstall brain-panel@claude-brain --scope user; claude plugin marketplace remove claude-brain) >/dev/null 2>&1 </dev/null
+  fi
+fi
 
 # 3. 밤 잠 예약
 # 예약 이름은 기기 하나에 하나다 - 기본 설정 폴더(~/.claude)가 아니면 폴더별 꼬리표를 붙여 다른 설치의 예약을 덮거나 지우지 않는다

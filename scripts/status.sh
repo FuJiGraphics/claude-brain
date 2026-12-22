@@ -36,6 +36,9 @@ print(m('st.recall', ', '.join('%s %d' % kv for kv in c.most_common()), len(sess
 PY
 fi
 nw_py "$BRAIN/scripts/usage.py" line
+# 코드만 새로 받고 install.sh 를 다시 안 돌렸으면 새 도구에서 떠올림이 안 돈다
+hm="$(nw_py "$BRAIN/scripts/state.py" hooks 2>/dev/null)"
+[ -n "$hm" ] && [ "$hm" != 0 ] && nw_say st_hooks_old "$hm" "$BRAIN/scripts/install.sh"
 # 새 버전 알림 - 밤 정리(update.py check)가 남긴다: <변경 수>\t<최근 제목>\t<시각>
 if [ -f "$BRAIN/.active/update-available" ]; then
   IFS="$(printf '\t')" read -r un us _ < "$BRAIN/.active/update-available"

@@ -40,13 +40,13 @@ import plat  # noqa: E402  OS 차이(경로, bash, 프로세스) - macOS, Linux,
 import persona  # noqa: E402
 import cli_i18n  # noqa: E402  사람이 읽는 오류 글
 import usage  # noqa: E402  claude -p 사용량 기록
-import recall_stats  # noqa: E402  떠올림 기록 집계 - 밤 잠과 같은 정의
 
 
 def E(key, *args):
     """[오류 글] 서버가 바라보는 설정 언어로 - 앱이 토스트로 보여 준다"""
     return cli_i18n.m(key, *args, lang=config()['lang'])
 import slices  # noqa: E402
+import state  # noqa: E402  설정, 해마, 적중률 읽기 - 세션 안 패널과 같은 정의
 
 TONE = {'ko': 'polite 해요체', 'en': 'friendly, plain English', 'ja': 'polite です/ます style', 'zh': 'friendly, plain Simplified Chinese'}
 
@@ -111,28 +111,9 @@ def registry():
     return rows
 
 
-_STATS = {'sig': None, 'data': None}
-
-
 def stats():
-    """[기억 강도와 적중] 떠올림 기록(.active/recall.log)을 바로 센다
-    - 밤 잠이 쓰는 strength.json 은 잠을 거른 밤(맥이 꺼져 있던 밤)이 있으면 낡아서, 새 프로젝트의 활용도가 0 으로 보였다
-    - 기록이 바뀌었을 때만 다시 센다. 떠올림 기록이 없으면(데모 뇌) strength.json 으로
-    """
-    log = os.path.join(ACTIVE, 'recall.log')
-    if not os.path.isfile(log):
-        return {'memories': (_json(os.path.join(HC, 'strength.json'), {}) or {}).get('memories') or {}, 'hits': {}}
-    cut = (datetime.date.today() - datetime.timedelta(days=14)).isoformat()
-    sig = [cut]
-    for p in [log] + glob.glob(os.path.join(ACTIVE, '*.checks.log')) + glob.glob(os.path.join(ACTIVE, 'legacy', '*.checks.log')):
-        try:
-            sig.append((p, os.path.getsize(p), os.path.getmtime(p)))
-        except OSError:
-            pass
-    if _STATS['sig'] != sig:
-        _STATS['data'] = recall_stats.collect(CX, ACTIVE, cut)
-        _STATS['sig'] = sig
-    return _STATS['data']
+    """[기억 강도와 적중] state.py 와 같은 정의 - 세션 안 패널과 수치가 같다"""
+    return state.stats(CX, ACTIVE)
 
 
 def strength():
@@ -241,68 +222,11 @@ def pid_alive(pid):
 
 
 def hippo():
-    lock = os.path.join(HC, 'lock')
-    pid = _read(os.path.join(lock, 'pid')).strip()
-    alive = bool(pid) and pid_alive(pid)
-    q = sorted(glob.glob(os.path.join(HC, 'queue', '*.json')))
-    pr = glob.glob(os.path.join(HC, 'processing', '*.json'))
-    results = []
-    for p in sorted(glob.glob(os.path.join(HC, 'done', '*.json')))[-200:]:
-        if p.endswith('.request.json'):
-            continue
-        r = _json(p, {}) or {}
-        rq = _json(p[:-5] + '.request.json', {}) or {}
-        summ = (r.get('summary') or '').strip()
-        results.append({'id': r.get('id') or os.path.basename(p), 'status': r.get('status') or '?',
-                        'finished': (r.get('finished_at') or '')[:19], 'mode': rq.get('mode') or '',
-                        'slug': rq.get('slug') or '', 'caller': rq.get('caller') or '',
-                        'first': next((l for l in summ.splitlines() if l.strip()), '')[:200], 'summary': summ[:3000]})
-    queued = []
-    for p in q:
-        r = _json(p, {}) or {}
-        queued.append({'id': os.path.basename(p)[:-5], 'mode': r.get('mode'), 'slug': r.get('slug'), 'caller': r.get('caller'),
-                       'slice': ((r.get('payload') or {}).get('slice') or {}).get('id', '')})
-    return {'alive': alive, 'pid': pid if alive else '', 'current': _read(os.path.join(lock, 'current')).strip() if alive else '',
-            'queue': queued, 'processing': len(pr), 'results': results, 'stopping': alive and os.path.exists(os.path.join(HC, 'stop'))}
+    return state.hippo(HC)
 
 
 def config():
-    c = {}
-    for line in _read(os.path.join(ACTIVE, 'config')).splitlines():
-        if '=' in line:
-            k, v = line.split('=', 1)
-            c[k.strip()] = v.strip()
-    last = _read(os.path.join(HC, 'sleep', 'last')).strip()
-    return {'enabled': c.get('enabled', '1') != '0', 'lang': c.get('lang') if c.get('lang') in LANG.LANGS else 'ko',
-            'model': c.get('hippocampus_model', 'claude-sonnet-5-5'),
-            'effort': c.get('hippocampus_effort', 'medium'), 'born': _read(os.path.join(ACTIVE, 'brain-born')).strip(),
-            'last_sleep': int(last) if last.isdigit() else 0,
-            'sleep_summary': _read(os.path.join(HC, 'sleep', 'last-summary.txt')).strip()[:300],
-            'mute': [x for x in c.get('mute', '').split(',') if x], 'update': update_info(), 'version': code_version_label()}
-
-
-def update_info():
-    """[새 버전] 밤 정리(update.py check)가 남긴 .active/update-available: <변경 수>\t<최근 제목>\t<시각>"""
-    v = _read(os.path.join(ACTIVE, 'update-available')).strip().split('\t')
-    return {'n': int(v[0]), 'subject': v[1] if len(v) > 1 else ''} if v and v[0].isdigit() and int(v[0]) > 0 else None
-
-
-def code_version_label():
-    """[지금 코드 버전] git HEAD 의 짧은 해시(.git 을 직접 읽는다 - git 을 부르지 않는다). 모르면 빈 글"""
-    try:
-        g = os.path.join(BRAIN, '.git')
-        head = _read(os.path.join(g, 'HEAD')).strip()
-        if head.startswith('ref: '):
-            ref = head[5:]
-            v = _read(os.path.join(g, *ref.split('/'))).strip()
-            if not v:
-                for line in _read(os.path.join(g, 'packed-refs')).splitlines():
-                    if line.endswith(' ' + ref):
-                        v = line.split(' ')[0]
-            head = v
-        return head[:7] if re.match(r'^[0-9a-f]{7,40}$', head or '') else ''
-    except OSError:
-        return ''
+    return state.config(ACTIVE, HC)
 
 
 # ---------------------------------------------------------------- 상태 계산 (캐릭터)

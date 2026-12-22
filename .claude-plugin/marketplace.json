@@ -1,0 +1,5 @@
+{
+  "name": "claude-brain",
+  "owner": { "name": "FuJiGraphics" },
+  "plugins": [{ "name": "brain-panel", "source": "./mods/brain-panel" }]
+}

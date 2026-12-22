@@ -131,7 +131,7 @@ def update():
     if len(lines) > 10:
         say(m('up.more', len(lines) - 10))
     # 새 훅, 명령어, 시드 반영 - install.sh 는 여러 번 돌려도 같은 결과다. 처음 설치 때의 선택(--no-sleep)을 그대로 쓴다
-    opts = [x for x in _read_text(os.path.join(ACTIVE, 'install-opts')).split() if x in ('--no-sleep',)]
+    opts = [x for x in _read_text(os.path.join(ACTIVE, 'install-opts')).split() if x in ('--no-sleep', '--no-panel')]
     p = subprocess.run(plat.argv(['bash', os.path.join(HERE, 'install.sh')] + opts), capture_output=True, env=ENV, timeout=180)
     say(p.stdout.decode('utf-8', 'replace').strip())
     if p.returncode != 0:
