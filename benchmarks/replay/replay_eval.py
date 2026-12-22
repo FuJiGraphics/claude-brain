@@ -69,7 +69,7 @@ def load():
     import thalamus as T
     T.BRAIN = A['brain']
     T.CX = os.path.join(A['brain'], 'cortex')
-    tmp = tempfile.mkdtemp(prefix='brain-replay-')
+    tmp = tempfile.mkdtemp(prefix='run-', dir=A['tmp'])
     T.ACTIVE = tmp
     T.STATE_DIR = os.path.join(tmp, 'recall')
     T.LOG = os.path.join(tmp, 'recall.log')
@@ -105,7 +105,7 @@ def build_ranker():
     if os.path.isfile(os.path.join(A['scripts'], 'ranker.py')):
         sys.path.insert(0, A['scripts'])
         import ranker
-        d = tempfile.mkdtemp(prefix='brain-replay-rank-')
+        d = tempfile.mkdtemp(prefix='rank-', dir=A['tmp'])
         ranker.Ranker(os.path.join(A['brain'], 'cortex'), d, log=os.path.join(A['brain'], '.active', 'recall.log')).db.close()
         A['rank_dir'] = d
 
@@ -485,6 +485,14 @@ def main():
         print(__doc__)
         return 0
     setup()
+    A['tmp'] = tempfile.mkdtemp(prefix='brain-replay-')   # 자식 프로세스의 임시 폴더도 이 아래에 둔다 - 끝나면 한 번에 지운다
+    try:
+        return measure()
+    finally:
+        shutil.rmtree(A['tmp'], ignore_errors=True)
+
+
+def measure():
     part = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else 'hook'
     t0 = time.time()
     fs, auto = sessions()

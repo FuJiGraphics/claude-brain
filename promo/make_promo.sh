@@ -52,7 +52,7 @@ swift "$BRAIN/promo/encode.swift" "$WORK/rec/frames.txt" "$OUT" 1920 1080 30 600
 SMALL="${OUT%.mp4}-720p.mp4"   # README 링크용 - GitHub 무료 계정 동영상 첨부 상한 10MB 아래
 swift "$BRAIN/promo/encode.swift" "$WORK/rec/frames.txt" "$SMALL" 1280 720 30 1100000
 # README 에 바로 보이는 미리보기(GIF) - 말풍선, 쉬운 말, 피드백, 물어보기 장면. GitHub README 는 저장소의 동영상을 재생하지 않는다
-swift "$BRAIN/promo/preview.swift" "$SMALL" "${OUT%.mp4}-preview.gif" "${PREVIEW_W:-640}" "${PREVIEW_FPS:-6}" 9.5 41
+swift "$BRAIN/promo/preview.swift" "$SMALL" "${OUT%.mp4}-preview.gif" "${PREVIEW_W:-640}" "${PREVIEW_FPS:-6}" 9.5 42.8
 swift "$BRAIN/promo/preview.swift" "$OUT" "$WORK/poster.png" 1280 1 11.8 12.5 >/dev/null
 sips -s format jpeg -s formatOptions 85 "$WORK/poster.png" --out "${OUT%.mp4}-poster.jpg" >/dev/null
 echo "완성: $OUTDIR (언어 $LANGX)"; ls -la "$OUTDIR" | grep "promo-$LANGX" | awk '{print "  " $5 "  " $9}'
