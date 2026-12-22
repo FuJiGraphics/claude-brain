@@ -19,11 +19,12 @@ const fill = (text: string, ...args: (string | number)[]) =>
 let python = ''
 let lastRun = 0
 let isRunning = false
+let isWaiting = false
 
 /** panel.py 를 부른다. 못 부르면 null - brain 이 없는 기기에서는 아무것도 그리지 않는다 */
 const ask = async ($: EngineInterface, args: string[]): Promise<any> => {
   const script = `${$.plugin.root}/../../scripts/panel.py`
-  const where = ['--cwd', await $.session.cwd(), '--sid', await $.session.id()]
+  const where = ['--cwd', await $.session.cwd(), '--sid', await $.session.id(), '--on', (await $.session.surfaces()).join(',')]
   for (const py of python ? [python] : ['python3', 'python', 'py']) {
     try {
       const ran = await $.process.run([py, script, ...args, ...where], { timeoutMs: 20000 })
@@ -41,7 +42,17 @@ const ask = async ($: EngineInterface, args: string[]): Promise<any> => {
 /** 상태를 다시 읽는다. 패널이 열려 있을 때만 해마, 적중률까지 읽는다 */
 const refresh = async ($: EngineInterface, force = false) => {
   const now = await $.clock.now()
-  if (isRunning || (!force && now - lastRun < 3000)) return
+  if (isRunning || (!force && now - lastRun < 3000)) {
+    // 연달아 떠오른 기억의 마지막 것도 보이게 한 번만 뒤로 미룬다
+    if (!isWaiting) {
+      isWaiting = true
+      $.clock.after(3000, () => {
+        isWaiting = false
+        void refresh($, true)
+      })
+    }
+    return
+  }
   isRunning = true
   lastRun = now
   try {
@@ -126,14 +137,17 @@ export const register: Register = on => {
     const parts = [s.enabled ? t.on : t.off]
     if (isResting) parts.push(t.muted)
     else if (s.enabled) parts.push(s.slug ? `${s.slug} ${fill(t.count, s.count)}` : t.none)
+    if (s.spend) parts.push(fill(t.tok, s.spend.total, s.spend.mine, s.spend.share))
 
     return (
       <Box gap="sm" justifyContent="space-between">
-        <Box gap="sm" flexShrink={1}>
-          <Text dimColor wrap="end">
-            {parts.join(' - ')}
-            {s.enabled && !isResting && s.last ? ` - ${t.just}: ${s.last.title}` : ''}
-          </Text>
+        <Box flexDirection="column" flexShrink={1}>
+          <Text wrap="end">{parts.join(' - ')}</Text>
+          {s.enabled && !isResting && s.last && (
+            <Text dimColor wrap="end">
+              {s.spend && s.spend.last !== '0' ? fill(t.new_recall, s.spend.last) : t.session}: {s.last.title}
+            </Text>
+          )}
         </Box>
         <Box gap="sm" flexShrink={0}>
           {isResting ? (
@@ -213,6 +227,18 @@ export const register: Register = on => {
         {worker?.login && <Text color="warning">{t.login}</Text>}
         {find}
         <Box flexDirection="column" gap="xs">
+          <Text weight="semibold">{t.tokens}</Text>
+          {!s.spend && <Text dimColor>{t.tok_none}</Text>}
+          {s.spend && fact(t.tok_total, fill(t.tok_total_v, s.spend.total, s.spend.new, s.spend.out))}
+          {s.spend && fact(t.tok_mine, fill(t.tok_mine_v, s.spend.mine, s.spend.share))}
+          {s.spend && fact(`- ${t.tok_map}`, s.spend.map)}
+          {s.spend && fact(`- ${t.tok_recall}`, s.spend.recall)}
+          {s.spend && fact(`- ${t.tok_open}`, s.spend.open)}
+          {s.spend && s.spend.again !== '0' && fact(`- ${t.tok_again}`, s.spend.again)}
+          {s.spend && fact(t.tok_ctx, s.spend.ctx)}
+          {s.spend && fact(t.tok_reuse, s.spend.reuse)}
+        </Box>
+        <Box flexDirection="column" gap="xs">
           <Text weight="semibold">{t.session}</Text>
           {items.length === 0 && <Text dimColor>{t.session_none}</Text>}
           {items.map(m => row(m, 'home'))}
@@ -222,7 +248,7 @@ export const register: Register = on => {
           {worker && fact(t.hippo, [worker.alive ? t.busy : t.idle, worker.queue ? fill(t.queue, worker.queue) : ''].filter(Boolean).join(', '))}
           {fact(t.sleep, sleep)}
           {s.hits != null && fact(t.hits, `${s.hits}%`)}
-          {s.usage && fact(t.usage, fill(t.usage_v, s.usage.runs, s.usage.cost))}
+          {s.usage && fact(t.usage, fill(t.usage_v, s.usage.runs, s.usage.tokens, s.usage.cost))}
         </Box>
         <Button key="app" label={t.app} onPress={() => void ask($, ['app'])} />
       </Box>

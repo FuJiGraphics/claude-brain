@@ -3,7 +3,7 @@
 """세션 안 패널(mods/brain-panel)의 뒷단 - 상태, 검색, 본문을 JSON 한 줄로 주고 켜기,끄기를 config.sh 로 넘긴다.
 
 사용:
-  panel.py line  --cwd <폴더> --sid <세션>     입력창 위 한 줄에 필요한 값만 (빠르다)
+  panel.py line  --cwd <폴더> --sid <세션> [--on <화면,화면>]   입력창 위 한 줄에 필요한 값만 (빠르다). --on 은 세션이 지금 그려지는 화면(terminal, desktop ...)
   panel.py state --cwd <폴더> --sid <세션>     패널 전체 (해마, 적중률, 사용량까지)
   panel.py search --cwd <폴더> <찾는 말>       순위 검색 상위 10개
   panel.py body <기억 상대 경로>               기억 본문
@@ -15,6 +15,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRAIN = os.path.dirname(HERE)
@@ -22,6 +23,7 @@ sys.path.insert(0, HERE)
 import cli_i18n  # noqa: E402
 import plat  # noqa: E402
 import ranker  # noqa: E402
+import spend  # noqa: E402
 import state  # noqa: E402
 import thalamus as T  # noqa: E402
 
@@ -39,7 +41,7 @@ def rest(a):
     for x in a:
         if skip:
             skip = False
-        elif x in ('--cwd', '--sid'):
+        elif x in ('--cwd', '--sid', '--on'):
             skip = True
         else:
             out.append(x)
@@ -49,6 +51,32 @@ def rest(a):
 def row(rel, old):
     t, day = T.title(rel)
     return {'rel': rel, 'title': t, 'kw': T.keyword(rel), 'day': day, 'stale': rel in old}
+
+
+def drawn(on):
+    """[패널이 그려진 화면 기록] .active/panel.json 에 화면마다 마지막 시각을 둔다 - 앱에 안 보인다는 문제를 가를 때 본다"""
+    p = os.path.join(T.ACTIVE, 'panel.json')
+    names = [x for x in on.split(',') if x.isalpha()][:6]
+    if not names:
+        return
+    try:
+        with open(p, encoding='utf-8') as f:
+            was = json.load(f)
+    except (OSError, ValueError):
+        was = {}
+    was = was if isinstance(was, dict) else {}
+    was.update({x: int(time.time()) for x in names})
+    try:
+        with open(p, 'w', encoding='utf-8') as f:
+            json.dump(was, f)
+    except OSError:
+        pass
+
+
+def tokens(sid):
+    """[이 세션의 토큰] 화면에 바로 쓸 짧은 글로. 아직 응답이 없으면 None"""
+    s = spend.summary(sid) if sid else None
+    return dict({k: spend.short(s[k]) for k in ('total', 'new', 'out', 'reuse', 'ctx', 'mine', 'map', 'recall', 'open', 'again', 'last')}, share=s['share']) if s else None
 
 
 def line(cwd, sid):
@@ -65,7 +93,7 @@ def line(cwd, sid):
     seen = [x for x in st.get('seen') or [] if os.path.isfile(os.path.join(T.CX, x))]
     last = st.get('last') if st.get('last') in seen else (seen[-1] if seen else '')
     return {'ok': True, 'enabled': c['enabled'], 'slug': slug, 'muted': bool(slug) and slug in c['mute'], 'prompt': T.prompt_recall(), 'count': n,
-            'shown': len(seen), 'last': row(last, {}) if last else None, 'lang': c['lang'],
+            'shown': len(seen), 'last': row(last, {}) if last else None, 'lang': c['lang'], 'spend': tokens(sid),
             'tx': {k[3:]: v for k, v in dict(cli_i18n.TEXT['ko'], **cli_i18n.TEXT[c['lang']]).items() if k.startswith('pn.')}}, st, c
 
 
@@ -80,7 +108,7 @@ def full(cwd, sid):
     out.update({'items': [row(x, old) for x in seen[:SHOW]],
                 'hippo': {'alive': w['alive'], 'queue': len(w['queue_files']), 'login': w['login']}, 'last_sleep': c['last_sleep'],
                 'hits': round(100.0 * sum(v[1] for v in hits) / sum(v[0] for v in hits)) if hits else None,
-                'usage': {'runs': u['runs'], 'cost': '%.2f' % u['cost']}, 'hooks_missing': state.hooks_missing(state.settings_path())})
+                'usage': {'runs': u['runs'], 'cost': '%.2f' % u['cost'], 'tokens': spend.short(u['tin'] + u['tout'])}, 'hooks_missing': state.hooks_missing(state.settings_path())})
     return out
 
 
@@ -115,6 +143,7 @@ def main():
     cwd, sid = opt(a, '--cwd', os.getcwd()), opt(a, '--sid')
     r = rest(a)
     cmd, r = (r[0] if r else ''), r[1:]
+    drawn(opt(a, '--on'))
     if cmd == 'line':
         out = line(cwd, sid)[0]
     elif cmd == 'state':

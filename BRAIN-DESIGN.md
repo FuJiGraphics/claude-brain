@@ -27,6 +27,7 @@ n-worker 는 오케스트레이션(인터뷰, 플랜, 생산, 검증, 보고)만
   - **임베딩은 넣지 않았다(2026-12-22 비교)**: 같은 사례 527건에서 multilingual-e5-small 과 그 한국어 조정판을 RRF 에 더했을 때, 확인용 기간(343건) 상위 5개 적중이 31.8% 에서 가장 좋아도 34.7% 였다. 넣는 기준(+5%p)에 못 미치고, 단독으로는 13.4% 이하다. EmbeddingGemma 는 사용 조건 동의가 필요한 모델이라 재지 않았다.
   - 범위는 다루는 파일이나 명령 속 절대 경로의 프로젝트가 먼저이고, 없으면 cwd 다. 훅 매처는 `thalamus.HOOKS` 한 곳에 있고 install.sh 가 그대로 건다.
 - **세션 안 패널(`mods/brain-panel`)**: 화면 배치만 둔다. 값, 문구, 켜기와 끄기는 `scripts/panel.py` 가 맡고, 앱과 같은 수치를 쓰도록 상태 읽기는 `scripts/state.py` 하나로 모았다.
+- **세션 토큰(`scripts/spend.py`)**: 대화록의 usage 로 세션이 쓴 토큰을, 넣은 글자 수 x 0.704(claude-opus-5-6 실측)로 기억의 몫을 센다. 최근 14일 211세션에서 기억의 몫은 세션당 중앙값 25k 토큰(5.6%), 합계 기준 4.9% 였다. 가장 큰 항목은 떠올림(중앙값 0.7k)이 아니라 Claude 가 직접 연 기억 본문(13k)이다. 이 값은 쓴 양이고 절감량이 아니다 - 절감은 재지 않았고, 켬/끔 비교(2026-09-30, 2건)에서는 비용이 1.5~3.0배였다.
 - **낡은 기억(`scripts/anchors.py`, 밤)**: 인용한 코드 파일의 절반 넘게 git 기록에만 남은 기억을 `cortex/.hippocampus/stale.json` 에 적는다. 떠올릴 때 `낡음 가능` 을 붙이고 `slices.py --due` 의 한 자리가 그 조각을 먼저 고른다.
   - SubagentStart: 한 줄(작업 폴더 프로젝트 + [기억] 은 장기 기억 + recall.sh 로 찾는 법).
   - Stop(턴 끝), PreCompact(압축 직전), SessionEnd: 새로 쌓인 대화록 구간이 두드러지면 `replay.py awake` 를 백그라운드로 띄운다 → hippocampus `replay` 요청(payload.kind = "awake").

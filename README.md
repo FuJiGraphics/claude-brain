@@ -130,14 +130,16 @@ The app never edits memory files itself. Feeding, feedback and tidy-up requests 
 
 ### The memory panel inside a session
 
-You can see brain and switch it on or off without leaving your Claude Code session. After installing, new sessions show one line above the prompt. The terminal and the Code tab of the Claude desktop app use the same view.
+You can see brain and switch it on or off without leaving your Claude Code session. After installing, new sessions show two lines above the prompt. The terminal and the Code tab of the Claude desktop app use the same view.
 
 ```
-Memory on - shop 128 memories - just now: Payment retries reuse the idempotency key        [ Turn off ] [ Panel ]
+Memory on - shop 128 memories - this session 443k tokens, memory 25k (5.6%)        [ Turn off ] [ Panel ]
+Just recalled +118 tokens: Payment retries reuse the idempotency key
 ```
 
 - **Turn off, Turn on**: takes effect at once. In a project you put to rest, [Turn on] wakes only that project.
-- **Panel**: separate switches for everywhere, this project and recall at prompt time. Click a memory recalled in this session to read it, search memories, and see the hippocampus, the last nightly tidy-up and 7 days of usage. `/brain-panel` opens it too.
+- **Tokens**: always shows what this session has used (new input + output) and memory's share of it, and the tokens of each memory as it is recalled. Memory's share is estimated from text length. Counting uses no tokens.
+- **Panel**: a token breakdown (starting map, recalled memories, memories Claude opened). Separate switches for everywhere, this project and recall at prompt time. Click a memory recalled in this session to read it, search memories, and see the hippocampus, the last nightly tidy-up and 7 days of usage. `/brain-panel` opens it too.
 - It needs a Claude Code version that supports plugin interfaces (checked on 2.1.354). On other versions the installer skips it and everything else works as usual. To leave it out, run `install.sh --no-panel`.
 
 ### Persona: how Claude works in this project
