@@ -69,6 +69,8 @@ def main():
         q2 = '점심 메뉴 추천 좀'
         c2 = max([v[0] for v in r.confidence(q2, top(q2)).values()] or [0])
         ok('무관한 글의 믿음은 0, 맞는 글은 그보다 크다', c2 == 0 and c1 > 2, (c1, c2))
+        short, long_ = '쿠폰 버튼 회색', '쿠폰 버튼 회색 영수증 메일 미리보기 서식 토큰 갱신 응답 병렬 리뷰 실패'
+        ok('weight is the most confidence can give, and grows with the words that some memory has', r.weight(short) >= r.confidence(short, got[:1])[got[0]][0] > 0 and r.weight(long_) > 2 * r.weight(short), (r.weight(short), r.weight(long_)))
         ok('영어 어간', [ranker.stem(w) for w in ('payments', 'retries', 'retrying', 'sessions', 'relational', 'is')] == ['payment', 'retri', 'retri', 'session', 'relat', 'is'])
         ok('문장 검색은 영어 변화형으로도 찾는다', [x for x, _ in r.search('how were the refreshers mixed', lay)][:1] == ['projects/shop/lessons/session-token-mixup.md'], r.search('how were the refreshers mixed', lay))
         ok('도구 단계는 어간으로 뭉치지 않는다', r.bm25('refreshers', lay) == [] and '~refresh' not in r.terms('TokenRefresher'))

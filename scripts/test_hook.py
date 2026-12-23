@@ -66,6 +66,8 @@ def main():
              lambda o: 'PaymentGateway 재시도가 결제를 두 번 한다' in o and '가까운 기억' in o),
             ('같은 기억을 두 번 떠올리지 않는다', {'hook_event_name': 'UserPromptSubmit', 'session_id': 'p2',
                                           'prompt': 'PaymentGateway 재시도가 결제를 두 번 하는 문제가 다시 나왔어, 원인 찾아 줘'}, lambda o: o == ''),
+            ('a short request that mostly matches a memory recalls it', {'hook_event_name': 'UserPromptSubmit', 'session_id': 'p3', 'prompt': 'PaymentGateway 재시도 왜 이래?'},
+             lambda o: 'payment-gateway-retry-doubles-charge' in o),
             ('무관한 요청에는 떠올리지 않는다', {'hook_event_name': 'UserPromptSubmit', 'session_id': 'p1', 'prompt': '점심 메뉴 추천 좀 해 줄 수 있을까'}, lambda o: o == ''),
             ('파일 열람: 결론 한 줄과 키워드, 날짜', {'hook_event_name': 'PostToolUse', 'tool_name': 'Read',
                                         'tool_input': {'file_path': os.path.join(ws, 'src', 'PaymentGateway.py')}},

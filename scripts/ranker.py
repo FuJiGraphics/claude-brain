@@ -384,11 +384,22 @@ class Ranker(object):
                 out.add(r)
         return out
 
+    def scale(self):
+        """[Scale of idf] makes a word that only one memory has weigh 7 whatever the number of memories (the thresholds were chosen on a store of 1,500, where its idf is 6.9)"""
+        return 7.0 / math.log(1 + (max(self.n, 2) - 0.5) / 1.5)
+
+    def content(self, text):
+        """[Content words] the whole words of a text (no pieces) that are not common words or numbers"""
+        return set(w for w in tokens(text, False) if w not in STOP and len(w) > 1 and not w.isdigit())
+
+    def weight(self, text):
+        """[Weight of a text] the most that confidence can give for it: the sum over all of its content words. It grows with the length of the text"""
+        k = self.scale()
+        return k * sum(self.idf(w) for w in self.content(text))
+
     def confidence(self, text, rels):
         """[믿을 만한가] {기억: (머리 일치, 제목 일치, 맞은 낱말)} - 질의의 온전한 낱말(조각 제외, 흔한 낱말 제외) 가운데 제목이나 색인 줄에 있는 것의 드문 정도 합"""
-        q = set(w for w in tokens(text, False) if w not in STOP and len(w) > 1 and not w.isdigit())
-        # 기억 수와 무관한 눈금 - 기억 하나에만 있는 낱말이 늘 7 이 되게 맞춘다(문턱을 정한 저장소는 기억 1,500개, 그 낱말의 idf 6.9)
-        k = 7.0 / math.log(1 + (max(self.n, 2) - 0.5) / 1.5)
+        q, k = self.content(text), self.scale()
         out = {}
         for r in rels:
             row = self.db.execute('SELECT head FROM doc WHERE rel = ?', (r,)).fetchone()

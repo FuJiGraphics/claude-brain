@@ -84,6 +84,10 @@ NEAR_TOP = 5              # 융합 순위의 이 안에 있는 것만 본다
 # 문턱 (믿음, 제목 믿음) - 2026-12 대화록 재생에서 뽑은 떠올림 1,800건을 관련도 판정한 결과로 정했다(benchmarks/replay/judge.py)
 NEED_TOOL = (12.0, 3.0)
 NEED_PROMPT = (26.0, 9.0)
+# A sum grows with the length of the request, so NEED_PROMPT alone let nothing through for a request of less than 300 characters (0 of 178 in 14 days). A request also recalls a memory that matches
+# this share of its own weight, if the title has enough of it. Chosen on 403 graded candidates up to 2026-12-20 and confirmed on the 269 after them: 87% of what it recalls for short requests is
+# related, and 86% for what passed before
+NEED_SHARE = (0.15, 5.0)
 # 글자가 그대로 맞은 단서도 지금 단계와 겹치는 드문 낱말이 이만큼은 있어야 건넨다(오류는 앞 단계 셋까지 본다). 문턱 없이는 관련 있는 비율이 수정 50%, 오류 33% 였다
 CUE_NEED = {'bash': 3.0, 'edit': 3.0, 'error': 6.0}
 PROMPT_DEFAULT = True     # 요청 시점 떠올림의 기본값
@@ -677,7 +681,7 @@ def open_ranker():
         return None
 
 
-def near(sc, st, now, prompt, limit, need, skip):
+def near(sc, st, now, prompt, limit, need, skip, share=None):
     """[순위 떠올림] 최근 단계와 요청으로 순위를 매기고, 믿을 만한 것만 돌려준다 [(기억, 키워드, 맞은 낱말들, 믿음)]
     - 믿음은 지금 한 일(now)의 드문 낱말이 그 기억의 제목과 색인 줄에 얼마나 있나다. 문턱을 못 넘으면 아무것도 건네지 않는다
     """
@@ -688,9 +692,13 @@ def near(sc, st, now, prompt, limit, need, skip):
     lay = ranker.layers_of(sc[1], sc[2])
     top = [x for x, _ in r.rank(lay, st.get('steps') or [], now, prompt, st.get('opened') or [], skip=skip, limit=NEAR_TOP)]
     conf = r.confidence(now, top)
+    whole = r.weight(now) if share else 0
     out = []
     for x in sorted((x for x in top if x in conf), key=lambda x: -conf[x][0]):
-        if conf[x][0] >= need[0] and conf[x][1] >= need[1] and conf[x][2]:
+        enough = conf[x][0] >= need[0] and conf[x][1] >= need[1]
+        # The share of what the text itself weighs (requests only)
+        enough = enough or bool(whole and conf[x][0] >= share[0] * whole and conf[x][1] >= share[1])
+        if enough and conf[x][2]:
             out.append((x, keyword(x), conf[x][2][:3], [round(v, 1) for v in conf[x][:2]] + [top.index(x)]))
     return out[:limit]
 
@@ -1356,7 +1364,7 @@ def hook():
         if said:
             st['prompt'] = said[:800]
             if prompt_recall() and len(said) >= 8 and room(st, ''):
-                got = near(sc, st, said, '', NEAR_PROMPT, NEED_PROMPT, set(st.get('seen') or []) | set(st.get('opened') or []))
+                got = near(sc, st, said, '', NEAR_PROMPT, NEED_PROMPT, set(st.get('seen') or []) | set(st.get('opened') or []), NEED_SHARE)
                 if got:
                     text = render([x[:3] for x in got], None, 'near')
                     note(st, 'prompt', got, text, sid, t0)
